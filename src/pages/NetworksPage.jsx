@@ -60,6 +60,25 @@ export default function NetworksPage() {
     country: '',
   });
 
+  const STANDARD_RPC_ENDPOINTS_TEMPLATE = JSON.stringify(
+    {
+      https: 'https://ethereum-sepolia-rpc.publicnode.com',
+      wss: 'wss://ethereum-sepolia-rpc.publicnode.com',
+    },
+    null,
+    2
+  );
+
+  const normalizeRpcEndpoints = (ep) => {
+    if (!ep || typeof ep !== 'object' || Array.isArray(ep)) return {};
+    const out = {};
+    const httpsVal = ep.https || ep.http || ep.rpc || ep.rpcUrl || ep.fullNode || ep.default;
+    const wssVal = ep.wss || ep.ws;
+    if (typeof httpsVal === 'string' && httpsVal.trim()) out.https = httpsVal.trim();
+    if (typeof wssVal === 'string' && wssVal.trim()) out.wss = wssVal.trim();
+    return out;
+  };
+
   // RPC Form
   const [rpcForm, setRpcForm] = useState({
     canonicalName: '',
@@ -69,7 +88,7 @@ export default function NetworksPage() {
     decimals: 18,
     confirmations: 12,
     isActive: true,
-    endpoints: '{"http": "https://eth.llamarpc.com"}',
+    endpoints: STANDARD_RPC_ENDPOINTS_TEMPLATE,
     aliases: '',
   });
   const [editingRpcName, setEditingRpcName] = useState(null);
@@ -247,6 +266,28 @@ export default function NetworksPage() {
         return;
       }
 
+      if (!parsedEndpoints || typeof parsedEndpoints !== 'object' || Array.isArray(parsedEndpoints)) {
+        showToast('Endpoints must be a JSON object with "https" and/or "wss" keys', 'error');
+        return;
+      }
+      const endpointKeys = Object.keys(parsedEndpoints);
+      const invalidKeys = endpointKeys.filter((k) => k !== 'https' && k !== 'wss');
+      if (invalidKeys.length > 0) {
+        showToast(`Invalid endpoint key(s): ${invalidKeys.join(', ')}. Only "https" and "wss" are allowed.`, 'error');
+        return;
+      }
+      const cleanEndpoints = {};
+      if (typeof parsedEndpoints.https === 'string' && parsedEndpoints.https.trim()) {
+        cleanEndpoints.https = parsedEndpoints.https.trim();
+      }
+      if (typeof parsedEndpoints.wss === 'string' && parsedEndpoints.wss.trim()) {
+        cleanEndpoints.wss = parsedEndpoints.wss.trim();
+      }
+      if (!cleanEndpoints.https && !cleanEndpoints.wss) {
+        showToast('Provide at least one non-empty "https" or "wss" endpoint', 'error');
+        return;
+      }
+
       const payload = {
         canonicalName: rpcForm.canonicalName,
         chainId: Number(rpcForm.chainId),
@@ -255,7 +296,7 @@ export default function NetworksPage() {
         decimals: Number(rpcForm.decimals),
         confirmations: Number(rpcForm.confirmations),
         isActive: rpcForm.isActive,
-        endpoints: parsedEndpoints,
+        endpoints: cleanEndpoints,
         aliases: rpcForm.aliases
           .split(',')
           .map((alias) => alias.trim())
@@ -286,7 +327,7 @@ export default function NetworksPage() {
       decimals: rpc.decimals ?? 18,
       confirmations: rpc.confirmations ?? 12,
       isActive: rpc.isActive !== false,
-      endpoints: JSON.stringify(rpc.endpoints || {}, null, 2),
+      endpoints: JSON.stringify(normalizeRpcEndpoints(rpc.endpoints), null, 2),
       aliases: Array.isArray(rpc.aliases) ? rpc.aliases.join(', ') : '',
     });
     setRpcModalOpen(true);
@@ -543,7 +584,7 @@ export default function NetworksPage() {
                   decimals: 18,
                   confirmations: 12,
                   isActive: true,
-                  endpoints: '{"http": "https://rpc.ankr.com/eth"}',
+                  endpoints: STANDARD_RPC_ENDPOINTS_TEMPLATE,
                   aliases: '',
                 });
                 setRpcModalOpen(true);
@@ -1628,9 +1669,9 @@ export default function NetworksPage() {
                 </div>
               </div>
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Endpoints (JSON key-value mapping)</label>
+                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Endpoints (JSON — standard keys: "https" and/or "wss")</label>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={rpcForm.endpoints}
                   onChange={(e) => setRpcForm({ ...rpcForm, endpoints: e.target.value })}
                   style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--info-text)', fontFamily: 'var(--font-mono)', fontSize: '12px', outline: 'none' }}
