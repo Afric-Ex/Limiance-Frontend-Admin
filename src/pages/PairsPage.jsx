@@ -3,14 +3,18 @@ import { api } from '../api/client';
 import { useConfirm } from '../context/ConfirmContext';
 import { Plus, RefreshCw, Trash2, Search, Pencil, Sparkles } from 'lucide-react';
 import { ShimmerTableRows } from '../components/Shimmer';
+import { validatePrecisionAndTick } from '../utils/precisionValidation';
 
 const defaultPairForm = {
   symbol: '',
   base_asset: '',
   quote_asset: '',
-  price_decimals: 2,
-  quantity_decimals: 6,
+  price_precision: 2,
+  tick_size: '0.01',
+  quantity_precision: 6,
+  lot_size: '0.000001',
   min_order_qty: '0.0001',
+  min_notional: '0',
   mark_price: '0',
   index_price: '0',
   is_active: true,
@@ -84,6 +88,11 @@ export default function PairsPage() {
       showToast('Base and quote must be different.', 'error');
       return;
     }
+    const validationErr = validatePrecisionAndTick(pairForm);
+    if (validationErr) {
+      showToast(validationErr, 'error');
+      return;
+    }
     const duplicate = pairs.some(
       (p) => String(p.base_asset || '').toUpperCase() === base &&
              String(p.quote_asset || '').toUpperCase() === quote
@@ -95,7 +104,18 @@ export default function PairsPage() {
     try {
       await api('/api/pairs', {
         method: 'POST',
-        body: JSON.stringify({ base, quote }),
+        body: JSON.stringify({
+          base,
+          quote,
+          mark_price: String(pairForm.mark_price || '0').trim(),
+          index_price: String(pairForm.index_price || '0').trim(),
+          price_precision: Number(pairForm.price_precision),
+          tick_size: String(pairForm.tick_size).trim(),
+          quantity_precision: Number(pairForm.quantity_precision),
+          lot_size: String(pairForm.lot_size).trim(),
+          min_order_qty: String(pairForm.min_order_qty || '0').trim(),
+          min_notional: String(pairForm.min_notional || '0').trim(),
+        }),
       });
       showToast(`Trading pair ${base}/${quote} created.`);
       setModalOpen(false);
@@ -112,6 +132,12 @@ export default function PairsPage() {
       ...defaultPairForm,
       base_asset: pair.base_asset,
       quote_asset: pair.quote_asset,
+      price_precision: pair.price_precision ?? pair.price_decimals ?? 2,
+      tick_size: String(pair.tick_size ?? '0.01'),
+      quantity_precision: pair.quantity_precision ?? pair.quantity_decimals ?? 6,
+      lot_size: String(pair.lot_size ?? '0.000001'),
+      min_order_qty: String(pair.min_order_qty ?? '0.0001'),
+      min_notional: String(pair.min_notional ?? '0'),
       mark_price: String(pair.mark_price ?? '0'),
       index_price: String(pair.index_price ?? '0'),
     });
@@ -120,22 +146,33 @@ export default function PairsPage() {
 
   const handleUpdatePairPrices = async (e) => {
     e.preventDefault();
+    const validationErr = validatePrecisionAndTick(pairForm);
+    if (validationErr) {
+      showToast(validationErr, 'error');
+      return;
+    }
     try {
       await api('/api/pairs', {
         method: 'PATCH',
         body: JSON.stringify({
           base: editingPair.base_asset,
           quote: editingPair.quote_asset,
-          mark_price: pairForm.mark_price,
-          index_price: pairForm.index_price,
+          mark_price: String(pairForm.mark_price || '0').trim(),
+          index_price: String(pairForm.index_price || '0').trim(),
+          price_precision: Number(pairForm.price_precision),
+          tick_size: String(pairForm.tick_size).trim(),
+          quantity_precision: Number(pairForm.quantity_precision),
+          lot_size: String(pairForm.lot_size).trim(),
+          min_order_qty: String(pairForm.min_order_qty || '0').trim(),
+          min_notional: String(pairForm.min_notional || '0').trim(),
         }),
       });
-      showToast(`${editingPair.symbol} mark and index prices updated.`);
+      showToast(`${editingPair.symbol} trading rules and prices updated.`);
       setModalOpen(false);
       setEditingPair(null);
       fetchPairs();
     } catch (err) {
-      showToast(err.message || 'Failed to update pair prices', 'error');
+      showToast(err.message || 'Failed to update pair config', 'error');
     }
   };
 
@@ -316,8 +353,8 @@ export default function PairsPage() {
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Base / Quote</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Mark Price</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Index Price</th>
-              <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Price Precision</th>
-              <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Min Order Qty</th>
+              <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Price Prec. / Tick</th>
+              <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Qty Prec. / Lot / Min</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', textAlign: 'right' }}>Status</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', textAlign: 'right' }}>Actions</th>
             </tr>
@@ -345,10 +382,10 @@ export default function PairsPage() {
                   <td style={{ padding: '14px 18px', color: 'var(--text-primary)', fontSize: '13px', fontFamily: 'monospace' }}>{marketType === 'futures' ? '—' : (p.mark_price ?? '0')}</td>
                   <td style={{ padding: '14px 18px', color: 'var(--text-primary)', fontSize: '13px', fontFamily: 'monospace' }}>{marketType === 'futures' ? '—' : (p.index_price ?? '0')}</td>
                   <td style={{ padding: '14px 18px', color: 'var(--text-tertiary)', fontSize: '13px', fontFamily: 'monospace' }}>
-                    {p.price_decimals ?? p.price_precision ?? 2} decimals
+                    {p.price_precision ?? p.price_decimals ?? 2} dp / {p.tick_size ?? '0.01'}
                   </td>
                   <td style={{ padding: '14px 18px', color: 'var(--text-primary)', fontSize: '13px', fontFamily: 'monospace' }}>
-                    {p.min_order_qty || p.min_order_size || '0.0001'}
+                    {p.quantity_precision ?? 6} dp / {p.lot_size ?? '0.000001'} / {p.min_order_qty ?? p.min_position_size ?? '0.0001'}
                   </td>
                   <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                     <span style={{ padding: '3px 10px', borderRadius: '9999px', fontSize: '11px', fontWeight: 700, background: p.is_active !== false ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)', color: p.is_active !== false ? 'var(--success-text)' : 'var(--danger-text)' }}>
@@ -377,8 +414,8 @@ export default function PairsPage() {
       {/* Modal: Add or edit pair */}
       {modalOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
-          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '16px', width: '100%', maxWidth: editingPair ? '600px' : '480px', padding: '24px' }}>
-            <h2 style={{ margin: '0 0 16px', fontSize: '1.25rem', color: 'var(--text-primary)' }}>{editingPair ? `Edit ${editingPair.symbol} Prices` : 'Add Trading Pair'}</h2>
+          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '16px', width: '100%', maxWidth: '600px', padding: '24px' }}>
+            <h2 style={{ margin: '0 0 16px', fontSize: '1.25rem', color: 'var(--text-primary)' }}>{editingPair ? `Edit ${editingPair.symbol}` : 'Add Trading Pair'}</h2>
             <form onSubmit={editingPair ? handleUpdatePairPrices : handleCreatePair} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
@@ -405,46 +442,102 @@ export default function PairsPage() {
                 </div>
               </div>
 
-              {editingPair ? (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Mark Price</label>
-                    <input type="number" min="0" step="any" required value={pairForm.mark_price} onChange={(e) => setPairForm({ ...pairForm, mark_price: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Index Price</label>
-                    <input type="number" min="0" step="any" required value={pairForm.index_price} onChange={(e) => setPairForm({ ...pairForm, index_price: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }} />
-                  </div>
-                </div>
-              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Price Decimals</label>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Mark Price</label>
+                  <input type="text" value={pairForm.mark_price} onChange={(e) => setPairForm({ ...pairForm, mark_price: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Index Price</label>
+                  <input type="text" value={pairForm.index_price} onChange={(e) => setPairForm({ ...pairForm, index_price: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }} />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Price Precision (0–12)</label>
                   <input
                     type="number"
-                    value={pairForm.price_decimals}
-                    onChange={(e) => setPairForm({ ...pairForm, price_decimals: e.target.value })}
+                    min="0"
+                    max="12"
+                    step="1"
+                    required
+                    value={pairForm.price_precision}
+                    onChange={(e) => setPairForm({ ...pairForm, price_precision: e.target.value })}
                     style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
                   />
                 </div>
                 <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Tick Size (e.g. 0.01)</label>
+                  <input
+                    type="text"
+                    required
+                    value={pairForm.tick_size}
+                    onChange={(e) => setPairForm({ ...pairForm, tick_size: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Quantity Precision (0–12)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="12"
+                    step="1"
+                    required
+                    value={pairForm.quantity_precision}
+                    onChange={(e) => setPairForm({ ...pairForm, quantity_precision: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Lot Size (Qty Step)</label>
+                  <input
+                    type="text"
+                    required
+                    value={pairForm.lot_size}
+                    onChange={(e) => setPairForm({ ...pairForm, lot_size: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div>
                   <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Min Order Qty</label>
                   <input
                     type="text"
+                    required
                     value={pairForm.min_order_qty}
                     onChange={(e) => setPairForm({ ...pairForm, min_order_qty: e.target.value })}
                     style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
                   />
                 </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Min Notional (Quote)</label>
+                  <input
+                    type="text"
+                    required
+                    value={pairForm.min_notional}
+                    onChange={(e) => setPairForm({ ...pairForm, min_notional: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
+                  />
+                </div>
               </div>
-              )}
+
+              <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-muted)' }}>
+                Changing price precision never automatically modifies tick size, but tick size must be representable within the configured price precision.
+              </p>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '14px' }}>
                 <button type="button" onClick={() => { setModalOpen(false); setEditingPair(null); setPairForm({ ...defaultPairForm }); }} style={{ padding: '8px 16px', background: 'var(--bg-surface-2)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                   Cancel
                 </button>
                 <button type="submit" style={{ padding: '8px 20px', background: 'var(--primary-solid)', border: 'none', borderRadius: '6px', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
-                  {editingPair ? 'Save Prices' : 'Create Pair'}
+                  {editingPair ? 'Save Pair Config' : 'Create Pair'}
                 </button>
               </div>
             </form>

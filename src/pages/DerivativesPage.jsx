@@ -20,6 +20,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { ShimmerTableRows } from '../components/Shimmer';
+import { validatePrecisionAndTick } from '../utils/precisionValidation';
 
 export default function DerivativesPage() {
   const confirm = useConfirm();
@@ -58,6 +59,11 @@ export default function DerivativesPage() {
     maintenance_margin_rate: '0.005',
     max_position_size: '1000000',
     min_position_size: '10',
+    price_precision: 2,
+    tick_size: '0.01',
+    quantity_precision: 6,
+    lot_size: '0.000001',
+    min_notional: '0',
     funding_rate_hourly: '0.0001',
     liquidation_fee_rate: '0.015',
     liquidation_threshold: '1',
@@ -191,9 +197,17 @@ export default function DerivativesPage() {
   // --- Futures Actions ---
   const handleSaveFutures = async (e) => {
     e.preventDefault();
+    const validationErr = validatePrecisionAndTick({
+      ...futuresForm,
+      min_order_qty: futuresForm.min_position_size,
+    });
+    if (validationErr) {
+      showToast(validationErr, 'error');
+      return;
+    }
     try {
       if (editingItem) {
-        await api(`/api/futures-configs/${editingItem.symbol}`, {
+        await api(`/api/futures-configs/${encodeURIComponent(editingItem.symbol)}`, {
           method: 'PATCH',
           body: {
             max_leverage: futuresForm.max_leverage,
@@ -201,6 +215,11 @@ export default function DerivativesPage() {
             maintenance_margin_rate: futuresForm.maintenance_margin_rate,
             max_position_size: futuresForm.max_position_size,
             min_position_size: futuresForm.min_position_size,
+            price_precision: Number(futuresForm.price_precision),
+            tick_size: String(futuresForm.tick_size).trim(),
+            quantity_precision: Number(futuresForm.quantity_precision),
+            lot_size: String(futuresForm.lot_size).trim(),
+            min_notional: String(futuresForm.min_notional || '0').trim(),
             funding_rate_hourly: futuresForm.funding_rate_hourly,
             liquidation_fee_rate: futuresForm.liquidation_fee_rate,
             liquidation_threshold: futuresForm.liquidation_threshold,
@@ -213,6 +232,11 @@ export default function DerivativesPage() {
           method: 'POST',
           body: {
             ...futuresForm,
+            price_precision: Number(futuresForm.price_precision),
+            tick_size: String(futuresForm.tick_size).trim(),
+            quantity_precision: Number(futuresForm.quantity_precision),
+            lot_size: String(futuresForm.lot_size).trim(),
+            min_notional: String(futuresForm.min_notional || '0').trim(),
             symbol: futuresForm.symbol.toUpperCase(),
           },
         });
@@ -348,6 +372,11 @@ export default function DerivativesPage() {
                   maintenance_margin_rate: '0.01',
                   max_position_size: '1000000',
                   min_position_size: '10',
+                  price_precision: 2,
+                  tick_size: '0.01',
+                  quantity_precision: 6,
+                  lot_size: '0.000001',
+                  min_notional: '0',
                   funding_rate_hourly: '0.0001',
                   liquidation_fee_rate: '0.015',
                   liquidation_threshold: '1',
@@ -544,16 +573,17 @@ export default function DerivativesPage() {
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Initial Margin</th>
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Maint. Margin</th>
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Hourly Funding</th>
-                <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Position Limits</th>
+                <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Precision / Tick</th>
+                <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Position Limits / Lot</th>
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <ShimmerTableRows rows={6} cols={7} colWidths={['20%', '15%', '20%', '15%', '20%', '20%', '15%']} />
+                <ShimmerTableRows rows={6} cols={8} colWidths={['15%', '12%', '12%', '12%', '15%', '15%', '15%', '12%']} />
               ) : filteredFutures.length === 0 ? (
                 <tr>
-                  <td colSpan="7" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
+                  <td colSpan="8" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
                     No perpetual futures contracts configured.
                   </td>
                 </tr>
@@ -587,8 +617,11 @@ export default function DerivativesPage() {
                     <td style={{ padding: '14px 18px', color: 'var(--success-text)', fontFamily: 'var(--font-mono)' }}>
                       {(Number(f.funding_rate_hourly) * 100).toFixed(4)}% / hr
                     </td>
+                    <td style={{ padding: '14px 18px', fontSize: '12px', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)' }}>
+                      {f.price_precision ?? 2} dp / {f.tick_size ?? '0.01'}
+                    </td>
                     <td style={{ padding: '14px 18px', fontSize: '12px', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
-                      {f.min_position_size} – {Number(f.max_position_size).toLocaleString()}
+                      {f.min_position_size} – {Number(f.max_position_size).toLocaleString()} (lot {f.lot_size ?? '0.000001'})
                     </td>
                     <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
@@ -602,6 +635,11 @@ export default function DerivativesPage() {
                               maintenance_margin_rate: f.maintenance_margin_rate,
                               max_position_size: f.max_position_size,
                               min_position_size: f.min_position_size,
+                              price_precision: f.price_precision ?? 2,
+                              tick_size: String(f.tick_size ?? '0.01'),
+                              quantity_precision: f.quantity_precision ?? 6,
+                              lot_size: String(f.lot_size ?? '0.000001'),
+                              min_notional: String(f.min_notional ?? '0'),
                               funding_rate_hourly: f.funding_rate_hourly,
                               liquidation_fee_rate: f.liquidation_fee_rate,
                               liquidation_threshold: f.liquidation_threshold,
@@ -1443,6 +1481,69 @@ export default function DerivativesPage() {
                   />
                 </div>
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Price Precision (0–12)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="12"
+                    step="1"
+                    required
+                    value={futuresForm.price_precision}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, price_precision: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Tick Size (e.g. 0.01)</label>
+                  <input
+                    type="text"
+                    required
+                    value={futuresForm.tick_size}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, tick_size: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Qty Precision</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="12"
+                    step="1"
+                    required
+                    value={futuresForm.quantity_precision}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, quantity_precision: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Lot Size</label>
+                  <input
+                    type="text"
+                    required
+                    value={futuresForm.lot_size}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, lot_size: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Min Notional</label>
+                  <input
+                    type="text"
+                    required
+                    value={futuresForm.min_notional}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, min_notional: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+              </div>
+              <p style={{ margin: '0 0 12px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                Changing price precision does not modify tick size, but tick size must be representable within price precision.
+              </p>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '24px' }}>
                 <button
                   type="button"
