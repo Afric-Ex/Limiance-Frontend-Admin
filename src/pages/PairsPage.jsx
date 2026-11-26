@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useConfirm } from '../context/ConfirmContext';
-import { Plus, RefreshCw, Trash2, Search, Pencil, Sparkles } from 'lucide-react';
+import { Plus, RefreshCw, Trash2, Search, Pencil, Sparkles, ArrowUpRight } from 'lucide-react';
 import { ShimmerTableRows } from '../components/Shimmer';
 import { validatePrecisionAndTick } from '../utils/precisionValidation';
 
@@ -267,43 +268,67 @@ export default function PairsPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button
-            onClick={handleAutoGeneratePairs}
-            disabled={generatingPairs}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '8px',
-              background: 'rgba(77, 119, 240, 0.15)',
-              border: '1px solid rgba(77, 119, 240, 0.3)',
-              color: 'var(--info-text)',
-              fontWeight: 600,
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              cursor: generatingPairs ? 'not-allowed' : 'pointer',
-            }}
-          >
-            <Sparkles size={14} className={generatingPairs ? 'spin' : ''} /> {generatingPairs ? 'Generating...' : 'Auto-Generate Pairs'}
-          </button>
-          <button
-            onClick={() => { setEditingPair(null); setPairForm({ ...defaultPairForm }); setModalOpen(true); }}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '8px',
-              background: 'var(--primary-solid)',
-              border: 'none',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              cursor: 'pointer',
-            }}
-          >
-            <Plus size={14} /> Add Trading Pair
-          </button>
+          {marketType === 'futures' ? (
+            <Link
+              to="/derivatives"
+              style={{
+                padding: '8px 16px',
+                borderRadius: '8px',
+                background: 'rgba(77, 119, 240, 0.15)',
+                border: '1px solid rgba(77, 119, 240, 0.3)',
+                color: 'var(--info-text)',
+                fontWeight: 600,
+                fontSize: '13px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                textDecoration: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              Configure in Derivatives <ArrowUpRight size={14} />
+            </Link>
+          ) : (
+            <>
+              <button
+                onClick={handleAutoGeneratePairs}
+                disabled={generatingPairs}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  background: 'rgba(77, 119, 240, 0.15)',
+                  border: '1px solid rgba(77, 119, 240, 0.3)',
+                  color: 'var(--info-text)',
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: generatingPairs ? 'not-allowed' : 'pointer',
+                }}
+              >
+                <Sparkles size={14} className={generatingPairs ? 'spin' : ''} /> {generatingPairs ? 'Generating...' : 'Auto-Generate Pairs'}
+              </button>
+              <button
+                onClick={() => { setEditingPair(null); setPairForm({ ...defaultPairForm }); setModalOpen(true); }}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  background: 'var(--primary-solid)',
+                  border: 'none',
+                  color: '#fff',
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Plus size={14} /> Add Trading Pair
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -365,7 +390,16 @@ export default function PairsPage() {
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan="8" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  No trading pairs configured yet. Click "Add Trading Pair".
+                  {marketType === 'futures' ? (
+                    <>
+                      No futures pairs configured yet.{' '}
+                      <Link to="/derivatives" style={{ color: 'var(--info-text)', textDecoration: 'underline', fontWeight: 600 }}>
+                        Configure them in Derivatives &amp; Risk
+                      </Link>
+                    </>
+                  ) : (
+                    'No trading pairs configured yet. Click "Add Trading Pair".'
+                  )}
                 </td>
               </tr>
             ) : (
@@ -393,7 +427,23 @@ export default function PairsPage() {
                     </span>
                   </td>
                   <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                    {marketType !== 'futures' && (
+                    {marketType === 'futures' ? (
+                      <Link
+                        to="/derivatives"
+                        title="Configure contract in Derivatives"
+                        style={{
+                          color: 'var(--info-text)',
+                          fontSize: '12px',
+                          textDecoration: 'none',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '2px',
+                        }}
+                      >
+                        Configure <ArrowUpRight size={13} />
+                      </Link>
+                    ) : (
                       <>
                         <button type="button" title="Edit mark and index prices" onClick={() => handleEditPair(p)} style={{ background: 'transparent', border: 'none', color: 'var(--accent-blue)', cursor: 'pointer', marginRight: '8px' }}>
                           <Pencil size={15} />
