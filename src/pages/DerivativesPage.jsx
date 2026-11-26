@@ -64,6 +64,7 @@ export default function DerivativesPage() {
     quantity_precision: 6,
     lot_size: '0.000001',
     min_notional: '0',
+    max_slippage_pct: '5.0',
     funding_rate_hourly: '0.0001',
     liquidation_fee_rate: '0.015',
     liquidation_threshold: '1',
@@ -220,6 +221,7 @@ export default function DerivativesPage() {
             quantity_precision: Number(futuresForm.quantity_precision),
             lot_size: String(futuresForm.lot_size).trim(),
             min_notional: String(futuresForm.min_notional || '0').trim(),
+            max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
             funding_rate_hourly: futuresForm.funding_rate_hourly,
             liquidation_fee_rate: futuresForm.liquidation_fee_rate,
             liquidation_threshold: futuresForm.liquidation_threshold,
@@ -237,6 +239,7 @@ export default function DerivativesPage() {
             quantity_precision: Number(futuresForm.quantity_precision),
             lot_size: String(futuresForm.lot_size).trim(),
             min_notional: String(futuresForm.min_notional || '0').trim(),
+            max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
             symbol: futuresForm.symbol.toUpperCase(),
           },
         });
@@ -640,6 +643,7 @@ export default function DerivativesPage() {
                               quantity_precision: f.quantity_precision ?? 6,
                               lot_size: String(f.lot_size ?? '0.000001'),
                               min_notional: String(f.min_notional ?? '0'),
+                              max_slippage_pct: String(f.max_slippage_pct ?? '5.0'),
                               funding_rate_hourly: f.funding_rate_hourly,
                               liquidation_fee_rate: f.liquidation_fee_rate,
                               liquidation_threshold: f.liquidation_threshold,
@@ -1537,6 +1541,19 @@ export default function DerivativesPage() {
                     required
                     value={futuresForm.min_notional}
                     onChange={(e) => setFuturesForm({ ...futuresForm, min_notional: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Max Slippage (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    max="50"
+                    required
+                    value={futuresForm.max_slippage_pct}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, max_slippage_pct: e.target.value })}
                     style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
                   />
                 </div>

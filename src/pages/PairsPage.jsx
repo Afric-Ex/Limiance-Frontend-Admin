@@ -16,6 +16,7 @@ const defaultPairForm = {
   lot_size: '0.000001',
   min_order_qty: '0.0001',
   min_notional: '0',
+  max_slippage_pct: '5.0',
   mark_price: '0',
   index_price: '0',
   is_active: true,
@@ -116,6 +117,7 @@ export default function PairsPage() {
           lot_size: String(pairForm.lot_size).trim(),
           min_order_qty: String(pairForm.min_order_qty || '0').trim(),
           min_notional: String(pairForm.min_notional || '0').trim(),
+          max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
         }),
       });
       showToast(`Trading pair ${base}/${quote} created.`);
@@ -139,6 +141,7 @@ export default function PairsPage() {
       lot_size: String(pair.lot_size ?? '0.000001'),
       min_order_qty: String(pair.min_order_qty ?? '0.0001'),
       min_notional: String(pair.min_notional ?? '0'),
+      max_slippage_pct: String(pair.max_slippage_pct ?? '5.0'),
       mark_price: String(pair.mark_price ?? '0'),
       index_price: String(pair.index_price ?? '0'),
     });
@@ -166,6 +169,7 @@ export default function PairsPage() {
           lot_size: String(pairForm.lot_size).trim(),
           min_order_qty: String(pairForm.min_order_qty || '0').trim(),
           min_notional: String(pairForm.min_notional || '0').trim(),
+          max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
         }),
       });
       showToast(`${editingPair.symbol} trading rules and prices updated.`);
@@ -555,7 +559,7 @@ export default function PairsPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Min Order Qty</label>
                   <input
@@ -567,12 +571,25 @@ export default function PairsPage() {
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Min Notional (Quote)</label>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Min Notional</label>
                   <input
                     type="text"
                     required
                     value={pairForm.min_notional}
                     onChange={(e) => setPairForm({ ...pairForm, min_notional: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Max Slippage (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    max="50"
+                    required
+                    value={pairForm.max_slippage_pct}
+                    onChange={(e) => setPairForm({ ...pairForm, max_slippage_pct: e.target.value })}
                     style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
                   />
                 </div>
