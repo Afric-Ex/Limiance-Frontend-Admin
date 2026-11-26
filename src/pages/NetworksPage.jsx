@@ -47,6 +47,7 @@ export default function NetworksPage() {
     name: '',
     blockchain: '',
     decimals: 18,
+    image: '',
     standard: '',
     description: '',
     explorer_url: '',
@@ -169,6 +170,7 @@ export default function NetworksPage() {
             name: networkForm.name,
             blockchain: networkForm.blockchain,
             decimals: Number(networkForm.decimals),
+            image: networkForm.image,
             standard: networkForm.standard,
             description: networkForm.description,
             explorer_url: networkForm.explorer_url,
@@ -521,6 +523,7 @@ export default function NetworksPage() {
                   name: '',
                   blockchain: '',
                   decimals: 18,
+                  image: '',
                   standard: '',
                   description: '',
                   explorer_url: '',
@@ -851,8 +854,38 @@ export default function NetworksPage() {
               ) : (
                 filteredNetworks.map((net) => (
                   <tr key={net.symbol} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--info-text)', fontFamily: 'var(--font-mono)' }}>
-                      {net.symbol}
+                    <td style={{ padding: '14px 18px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        {net.image ? (
+                          <img
+                            key={net.image}
+                            src={net.image}
+                            alt={net.symbol}
+                            style={{ width: '26px', height: '26px', borderRadius: '50%', objectFit: 'contain' }}
+                            onError={(e) => { e.target.style.display = 'none'; }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: '26px',
+                              height: '26px',
+                              borderRadius: '50%',
+                              background: 'rgba(77,119,240,0.2)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: 'var(--info-text)',
+                              fontWeight: 700,
+                              fontSize: '10px',
+                            }}
+                          >
+                            {(net.symbol || '?').slice(0, 2)}
+                          </div>
+                        )}
+                        <span style={{ fontWeight: 700, color: 'var(--info-text)', fontFamily: 'var(--font-mono)' }}>
+                          {net.symbol}
+                        </span>
+                      </div>
                     </td>
                     <td style={{ padding: '14px 18px', color: 'var(--text-primary)', fontWeight: 500 }}>
                       {net.name}
@@ -901,6 +934,7 @@ export default function NetworksPage() {
                               name: net.name,
                               blockchain: net.blockchain,
                               decimals: net.decimals,
+                              image: net.image || '',
                               standard: net.standard || '',
                               description: net.description || '',
                               explorer_url: net.explorer_url || '',
@@ -1447,6 +1481,28 @@ export default function NetworksPage() {
                     onChange={(e) => setNetworkForm({ ...networkForm, decimals: e.target.value })}
                     style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
                   />
+                </div>
+              </div>
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Network Logo URL</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <input
+                    type="text"
+                    maxLength={255}
+                    value={networkForm.image}
+                    onChange={(e) => setNetworkForm({ ...networkForm, image: e.target.value })}
+                    placeholder="https://... or /logo.png"
+                    style={{ flex: 1, padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                  {networkForm.image && (
+                    <img
+                      key={networkForm.image}
+                      src={networkForm.image}
+                      alt="Network logo preview"
+                      style={{ width: '38px', height: '38px', borderRadius: '8px', objectFit: 'contain', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', padding: '4px' }}
+                      onError={(e) => { e.target.style.display = 'none'; }}
+                    />
+                  )}
                 </div>
               </div>
               <div style={{ marginBottom: '14px' }}>
