@@ -4,6 +4,18 @@ import { useConfirm } from '../context/ConfirmContext';
 import { Plus, RefreshCw, Trash2, Search, Pencil, Sparkles } from 'lucide-react';
 import { ShimmerTableRows } from '../components/Shimmer';
 
+const defaultPairForm = {
+  symbol: '',
+  base_asset: '',
+  quote_asset: '',
+  price_decimals: 2,
+  quantity_decimals: 6,
+  min_order_qty: '0.0001',
+  mark_price: '0',
+  index_price: '0',
+  is_active: true,
+};
+
 export default function PairsPage() {
   const confirm = useConfirm();
   const [pairs, setPairs] = useState([]);
@@ -16,17 +28,7 @@ export default function PairsPage() {
   const [editingPair, setEditingPair] = useState(null);
   const [toast, setToast] = useState(null);
 
-  const [pairForm, setPairForm] = useState({
-    symbol: '',
-    base_asset: '',
-    quote_asset: '',
-    price_decimals: 2,
-    quantity_decimals: 6,
-    min_order_qty: '0.0001',
-    mark_price: '0',
-    index_price: '0',
-    is_active: true,
-  });
+  const [pairForm, setPairForm] = useState({ ...defaultPairForm });
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
@@ -72,17 +74,32 @@ export default function PairsPage() {
 
   const handleCreatePair = async (e) => {
     e.preventDefault();
+    const base = pairForm.base_asset.trim().toUpperCase();
+    const quote = pairForm.quote_asset.trim().toUpperCase();
+    if (!base || !quote) {
+      showToast('Base and quote are required.', 'error');
+      return;
+    }
+    if (base === quote) {
+      showToast('Base and quote must be different.', 'error');
+      return;
+    }
+    const duplicate = pairs.some(
+      (p) => String(p.base_asset || '').toUpperCase() === base &&
+             String(p.quote_asset || '').toUpperCase() === quote
+    );
+    if (duplicate) {
+      showToast(`Pair ${base}/${quote} already exists.`, 'error');
+      return;
+    }
     try {
-      const symbol = pairForm.symbol || `${pairForm.base_asset.toUpperCase()}/${pairForm.quote_asset.toUpperCase()}`;
       await api('/api/pairs', {
         method: 'POST',
-        body: JSON.stringify({
-          base: pairForm.base_asset.toUpperCase(),
-          quote: pairForm.quote_asset.toUpperCase(),
-        }),
+        body: JSON.stringify({ base, quote }),
       });
-      showToast(`Trading pair ${symbol} created.`);
+      showToast(`Trading pair ${base}/${quote} created.`);
       setModalOpen(false);
+      setPairForm({ ...defaultPairForm });
       fetchPairs();
     } catch (err) {
       showToast(err.message || 'Failed to create pair', 'error');
@@ -92,7 +109,7 @@ export default function PairsPage() {
   const handleEditPair = (pair) => {
     setEditingPair(pair);
     setPairForm({
-      ...pairForm,
+      ...defaultPairForm,
       base_asset: pair.base_asset,
       quote_asset: pair.quote_asset,
       mark_price: String(pair.mark_price ?? '0'),
@@ -233,7 +250,7 @@ export default function PairsPage() {
             <Sparkles size={14} className={generatingPairs ? 'spin' : ''} /> {generatingPairs ? 'Generating...' : 'Auto-Generate Pairs'}
           </button>
           <button
-            onClick={() => { setEditingPair(null); setModalOpen(true); }}
+            onClick={() => { setEditingPair(null); setPairForm({ ...defaultPairForm }); setModalOpen(true); }}
             style={{
               padding: '8px 16px',
               borderRadius: '8px',
@@ -423,7 +440,7 @@ export default function PairsPage() {
               )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '14px' }}>
-                <button type="button" onClick={() => { setModalOpen(false); setEditingPair(null); }} style={{ padding: '8px 16px', background: 'var(--bg-surface-2)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <button type="button" onClick={() => { setModalOpen(false); setEditingPair(null); setPairForm({ ...defaultPairForm }); }} style={{ padding: '8px 16px', background: 'var(--bg-surface-2)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                   Cancel
                 </button>
                 <button type="submit" style={{ padding: '8px 20px', background: 'var(--primary-solid)', border: 'none', borderRadius: '6px', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
