@@ -17,6 +17,7 @@ const defaultPairForm = {
   min_order_qty: '0.0001',
   min_notional: '0',
   max_slippage_pct: '5.0',
+  lim_discount_enabled: true,
   mark_price: '0',
   index_price: '0',
   is_active: true,
@@ -118,6 +119,7 @@ export default function PairsPage() {
           min_order_qty: String(pairForm.min_order_qty || '0').trim(),
           min_notional: String(pairForm.min_notional || '0').trim(),
           max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
+          lim_discount_enabled: Boolean(pairForm.lim_discount_enabled),
         }),
       });
       showToast(`Trading pair ${base}/${quote} created.`);
@@ -142,6 +144,7 @@ export default function PairsPage() {
       min_order_qty: String(pair.min_order_qty ?? '0.0001'),
       min_notional: String(pair.min_notional ?? '0'),
       max_slippage_pct: String(pair.max_slippage_pct ?? '5.0'),
+      lim_discount_enabled: pair.lim_discount_enabled ?? true,
       mark_price: String(pair.mark_price ?? '0'),
       index_price: String(pair.index_price ?? '0'),
     });
@@ -170,6 +173,7 @@ export default function PairsPage() {
           min_order_qty: String(pairForm.min_order_qty || '0').trim(),
           min_notional: String(pairForm.min_notional || '0').trim(),
           max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
+          lim_discount_enabled: Boolean(pairForm.lim_discount_enabled),
         }),
       });
       showToast(`${editingPair.symbol} trading rules and prices updated.`);
@@ -384,16 +388,17 @@ export default function PairsPage() {
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Index Price</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Price Prec. / Tick</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Qty Prec. / Lot / Min</th>
+              <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>LIM Discount</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', textAlign: 'right' }}>Status</th>
               <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <ShimmerTableRows rows={6} cols={8} colWidths={['25%', '25%', '20%', '20%', '15%', '15%', '20%', '15%']} />
+              <ShimmerTableRows rows={6} cols={9} colWidths={['20%', '20%', '15%', '15%', '12%', '15%', '10%', '10%', '12%']} />
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan="8" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
+                <td colSpan="9" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
                   {marketType === 'futures' ? (
                     <>
                       No futures pairs configured yet.{' '}
@@ -424,6 +429,21 @@ export default function PairsPage() {
                   </td>
                   <td style={{ padding: '14px 18px', color: 'var(--text-primary)', fontSize: '13px', fontFamily: 'monospace' }}>
                     {p.quantity_precision ?? 6} dp / {p.lot_size ?? '0.000001'} / {p.min_order_qty ?? p.min_position_size ?? '0.0001'}
+                  </td>
+                  <td style={{ padding: '14px 18px' }}>
+                    <span
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        background: p.lim_discount_enabled !== false ? 'rgba(99, 102, 241, 0.12)' : 'rgba(156, 163, 175, 0.12)',
+                        color: p.lim_discount_enabled !== false ? 'var(--accent-purple, #818cf8)' : 'var(--text-muted)',
+                        border: `1px solid ${p.lim_discount_enabled !== false ? 'rgba(99, 102, 241, 0.3)' : 'rgba(156, 163, 175, 0.2)'}`,
+                      }}
+                    >
+                      {p.lim_discount_enabled !== false ? 'ELIGIBLE' : 'DISABLED'}
+                    </span>
                   </td>
                   <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                     <span style={{ padding: '3px 10px', borderRadius: '9999px', fontSize: '11px', fontWeight: 700, background: p.is_active !== false ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)', color: p.is_active !== false ? 'var(--success-text)' : 'var(--danger-text)' }}>
@@ -593,6 +613,19 @@ export default function PairsPage() {
                     style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
                   />
                 </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px' }}>
+                <input
+                  type="checkbox"
+                  id="pair_lim_discount_enabled"
+                  checked={pairForm.lim_discount_enabled}
+                  onChange={(e) => setPairForm({ ...pairForm, lim_discount_enabled: e.target.checked })}
+                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-solid)' }}
+                />
+                <label htmlFor="pair_lim_discount_enabled" style={{ fontSize: '13px', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>
+                  Enable LIM Fee Discount for this pair (qualifying VIP LIM holders receive fee discount)
+                </label>
               </div>
 
               <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-muted)' }}>

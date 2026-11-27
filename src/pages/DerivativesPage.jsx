@@ -65,6 +65,7 @@ export default function DerivativesPage() {
     lot_size: '0.000001',
     min_notional: '0',
     max_slippage_pct: '5.0',
+    lim_discount_enabled: true,
     funding_rate_hourly: '0.0001',
     liquidation_fee_rate: '0.015',
     liquidation_threshold: '1',
@@ -222,6 +223,7 @@ export default function DerivativesPage() {
             lot_size: String(futuresForm.lot_size).trim(),
             min_notional: String(futuresForm.min_notional || '0').trim(),
             max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
+            lim_discount_enabled: Boolean(futuresForm.lim_discount_enabled),
             funding_rate_hourly: futuresForm.funding_rate_hourly,
             liquidation_fee_rate: futuresForm.liquidation_fee_rate,
             liquidation_threshold: futuresForm.liquidation_threshold,
@@ -240,6 +242,7 @@ export default function DerivativesPage() {
             lot_size: String(futuresForm.lot_size).trim(),
             min_notional: String(futuresForm.min_notional || '0').trim(),
             max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
+            lim_discount_enabled: Boolean(futuresForm.lim_discount_enabled),
             symbol: futuresForm.symbol.toUpperCase(),
           },
         });
@@ -380,6 +383,8 @@ export default function DerivativesPage() {
                   quantity_precision: 6,
                   lot_size: '0.000001',
                   min_notional: '0',
+                  max_slippage_pct: '5.0',
+                  lim_discount_enabled: true,
                   funding_rate_hourly: '0.0001',
                   liquidation_fee_rate: '0.015',
                   liquidation_threshold: '1',
@@ -578,15 +583,16 @@ export default function DerivativesPage() {
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Hourly Funding</th>
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Precision / Tick</th>
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Position Limits / Lot</th>
+                <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>LIM Discount</th>
                 <th style={{ padding: '12px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <ShimmerTableRows rows={6} cols={8} colWidths={['15%', '12%', '12%', '12%', '15%', '15%', '15%', '12%']} />
+                <ShimmerTableRows rows={6} cols={9} colWidths={['14%', '10%', '10%', '10%', '12%', '14%', '15%', '10%', '10%']} />
               ) : filteredFutures.length === 0 ? (
                 <tr>
-                  <td colSpan="8" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
+                  <td colSpan="9" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
                     No perpetual futures contracts configured.
                   </td>
                 </tr>
@@ -626,6 +632,21 @@ export default function DerivativesPage() {
                     <td style={{ padding: '14px 18px', fontSize: '12px', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
                       {f.min_position_size} – {Number(f.max_position_size).toLocaleString()} (lot {f.lot_size ?? '0.000001'})
                     </td>
+                    <td style={{ padding: '14px 18px' }}>
+                      <span
+                        style={{
+                          padding: '4px 8px',
+                          borderRadius: '6px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          background: f.lim_discount_enabled !== false ? 'rgba(99, 102, 241, 0.12)' : 'rgba(156, 163, 175, 0.12)',
+                          color: f.lim_discount_enabled !== false ? 'var(--accent-purple, #818cf8)' : 'var(--text-muted)',
+                          border: `1px solid ${f.lim_discount_enabled !== false ? 'rgba(99, 102, 241, 0.3)' : 'rgba(156, 163, 175, 0.2)'}`,
+                        }}
+                      >
+                        {f.lim_discount_enabled !== false ? 'ELIGIBLE' : 'DISABLED'}
+                      </span>
+                    </td>
                     <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                         <button
@@ -644,6 +665,7 @@ export default function DerivativesPage() {
                               lot_size: String(f.lot_size ?? '0.000001'),
                               min_notional: String(f.min_notional ?? '0'),
                               max_slippage_pct: String(f.max_slippage_pct ?? '5.0'),
+                              lim_discount_enabled: f.lim_discount_enabled ?? true,
                               funding_rate_hourly: f.funding_rate_hourly,
                               liquidation_fee_rate: f.liquidation_fee_rate,
                               liquidation_threshold: f.liquidation_threshold,
@@ -1558,6 +1580,20 @@ export default function DerivativesPage() {
                   />
                 </div>
               </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', marginBottom: '14px' }}>
+                <input
+                  type="checkbox"
+                  id="futures_lim_discount_enabled"
+                  checked={futuresForm.lim_discount_enabled}
+                  onChange={(e) => setFuturesForm({ ...futuresForm, lim_discount_enabled: e.target.checked })}
+                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-solid)' }}
+                />
+                <label htmlFor="futures_lim_discount_enabled" style={{ fontSize: '13px', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>
+                  Enable LIM Fee Discount for this contract (qualifying VIP LIM holders receive fee discount)
+                </label>
+              </div>
+
               <p style={{ margin: '0 0 12px', fontSize: '11px', color: 'var(--text-muted)' }}>
                 Changing price precision does not modify tick size, but tick size must be representable within price precision.
               </p>
