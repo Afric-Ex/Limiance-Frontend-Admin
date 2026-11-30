@@ -122,23 +122,79 @@ const cleanPair = (s) =>
     .replace(/[^A-Za-z0-9]/g, '')
     .toUpperCase();
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0']);
+
+const toWsOrigin = (httpUrl) =>
+  httpUrl.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+
+// Public market data (pairs, order books, trades) is deliberately
+// unauthenticated. Resolve the gateway from the explicit WS setting when it is
+// usable, otherwise from the API origin, so a deployed admin build never tries
+// to open ws://localhost:3000 from the browser.
+function gatewayHttpBase() {
+  const pageIsLocal = LOCAL_HOSTS.has(window.location.hostname);
+  const wsEnv = import.meta.env.VITE_WS_URL;
+
+  if (wsEnv) {
+    try {
+      const parsed = new URL(wsEnv, window.location.origin);
+      if (!(LOCAL_HOSTS.has(parsed.hostname) && !pageIsLocal)) {
+        return parsed.origin.replace(/^ws:/i, 'http:').replace(/^wss:/i, 'https:');
+      }
+    } catch {
+      // Fall through to the API origin.
+    }
+  }
+
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
+  if (apiBase.startsWith('http')) {
+    try {
+      return new URL(apiBase).origin;
+    } catch {
+      // Fall through to the page origin.
+    }
+  }
+
+  return window.location.origin;
+}
+
 function buildWsUrl() {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  let url = import.meta.env.VITE_WS_URL;
+  const pageIsLocal = LOCAL_HOSTS.has(window.location.hostname);
+  const wsEnv = import.meta.env.VITE_WS_URL;
 
-  if (!url) {
-    url = `${protocol}//${window.location.host}/ws`;
-  } else if (url.startsWith('/')) {
-    url = `${protocol}//${window.location.host}${url}`;
-  } else if (url.startsWith('http')) {
-    url = url.replace(/^http/, 'ws'); // http -> ws, https -> wss
+  if (wsEnv) {
+    try {
+      const parsed = new URL(wsEnv, window.location.origin);
+      if (!(LOCAL_HOSTS.has(parsed.hostname) && !pageIsLocal)) {
+        return toWsOrigin(parsed.toString());
+      }
+    } catch {
+      // Fall through to the gateway origin.
+    }
   }
 
-  const token = localStorage.getItem('admin_token') || '';
-  if (token) {
-    url += (url.includes('?') ? '&' : '?') + `auth-token=${encodeURIComponent(token)}`;
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
+  if (apiBase.startsWith('http')) {
+    try {
+      return `${toWsOrigin(new URL(apiBase).origin)}/api/v1/ws`;
+    } catch {
+      // Fall through to the local Vite proxy.
+    }
   }
-  return url;
+
+  // Local development proxy (vite.config.js rewrites /ws to the gateway).
+  return `${protocol}//${window.location.host}/ws`;
+}
+
+async function fetchPublicJson(path) {
+  const response = await fetch(`${gatewayHttpBase()}${path}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    throw new Error(`Gateway request failed (HTTP ${response.status})`);
+  }
+  return response.json();
 }
 
 function sendSubscription(socket, pair, mode) {
@@ -397,28 +453,55 @@ export default function OrderbookPage() {
   useEffect(() => {
     let cancelled = false;
 
+    async function loadAdminPairs() {
+      if (marketType === 'futures') {
+        const [pairsRaw, futRaw] = await Promise.allSettled([
+          api('/api/pairs'),
+          api('/api/futures-configs'),
+        ]);
+        const list = [];
+        if (pairsRaw.status === 'fulfilled') {
+          list.push(...extractList(await unwrapResponse(pairsRaw.value)));
+        }
+        if (futRaw.status === 'fulfilled') {
+          const fd = futRaw.value;
+          const futList = Array.isArray(fd) ? fd : fd?.futures_configs || fd?.data || [];
+          list.push(...futList.map((f) => f.symbol || f).filter(Boolean));
+        }
+        return list;
+      }
+      const raw = await api('/api/pairs');
+      return extractList(await unwrapResponse(raw));
+    }
+
     async function loadPairs() {
       setPairsLoading(true);
       setPairsError(null);
       try {
         let list = [];
-        if (marketType === 'futures') {
-          const [pairsRaw, futRaw] = await Promise.allSettled([
-            api('/api/pairs'),
-            api('/api/futures-configs'),
-          ]);
-          if (pairsRaw.status === 'fulfilled') {
-            list.push(...extractList(await unwrapResponse(pairsRaw.value)));
+        try {
+          if (marketType === 'futures') {
+            const [pairsRaw, futRaw] = await Promise.allSettled([
+              fetchPublicJson('/api/v1/trading/listed_pairs?limit=1000'),
+              fetchPublicJson('/api/v1/trading/futures/markets'),
+            ]);
+            if (pairsRaw.status === 'fulfilled') {
+              list.push(...extractList(pairsRaw.value));
+            }
+            if (futRaw.status === 'fulfilled') {
+              const futList = extractList(futRaw.value);
+              list.push(...(futList.length ? futList : futRaw.value?.futures_configs || []));
+            }
+          } else {
+            list = extractList(await fetchPublicJson('/api/v1/trading/listed_pairs?limit=1000'));
           }
-          if (futRaw.status === 'fulfilled') {
-            const fd = futRaw.value;
-            const futList = Array.isArray(fd) ? fd : fd?.futures_configs || fd?.data || [];
-            list.push(...futList.map((f) => f.symbol || f).filter(Boolean));
-          }
-        } else {
-          const raw = await api('/api/pairs');
-          const payload = await unwrapResponse(raw);
-          list = extractList(payload);
+        } catch (publicErr) {
+          console.warn('[orderbook] public gateway pairs unavailable, falling back to admin API:', publicErr);
+          list = await loadAdminPairs();
+        }
+
+        if (list.length === 0) {
+          list = await loadAdminPairs();
         }
 
         const formatted = [...new Set(list.map(normalizePair).filter(Boolean))];
