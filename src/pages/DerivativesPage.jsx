@@ -66,6 +66,8 @@ export default function DerivativesPage() {
     min_notional: '0',
     max_slippage_pct: '5.0',
     lim_discount_enabled: true,
+    lim_discount_pct: '0.10',
+    lim_discount_display: '10',
     funding_rate_hourly: '0.0001',
     liquidation_fee_rate: '0.015',
     liquidation_threshold: '1',
@@ -224,6 +226,7 @@ export default function DerivativesPage() {
             min_notional: String(futuresForm.min_notional || '0').trim(),
             max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
             lim_discount_enabled: Boolean(futuresForm.lim_discount_enabled),
+            lim_discount_pct: String(futuresForm.lim_discount_pct || '0.10').trim(),
             funding_rate_hourly: futuresForm.funding_rate_hourly,
             liquidation_fee_rate: futuresForm.liquidation_fee_rate,
             liquidation_threshold: futuresForm.liquidation_threshold,
@@ -243,6 +246,7 @@ export default function DerivativesPage() {
             min_notional: String(futuresForm.min_notional || '0').trim(),
             max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
             lim_discount_enabled: Boolean(futuresForm.lim_discount_enabled),
+            lim_discount_pct: String(futuresForm.lim_discount_pct || '0.10').trim(),
             symbol: futuresForm.symbol.toUpperCase(),
           },
         });
@@ -385,6 +389,8 @@ export default function DerivativesPage() {
                   min_notional: '0',
                   max_slippage_pct: '5.0',
                   lim_discount_enabled: true,
+                  lim_discount_pct: '0.10',
+                  lim_discount_display: '10',
                   funding_rate_hourly: '0.0001',
                   liquidation_fee_rate: '0.015',
                   liquidation_threshold: '1',
@@ -644,13 +650,16 @@ export default function DerivativesPage() {
                           border: `1px solid ${f.lim_discount_enabled !== false ? 'rgba(99, 102, 241, 0.3)' : 'rgba(156, 163, 175, 0.2)'}`,
                         }}
                       >
-                        {f.lim_discount_enabled !== false ? 'ELIGIBLE' : 'DISABLED'}
+                        {f.lim_discount_enabled !== false
+                          ? `ELIGIBLE (${Number(((f.lim_discount_pct !== undefined && f.lim_discount_pct !== null ? Number(f.lim_discount_pct) : 0.10) * 100).toFixed(2))}%)`
+                          : 'DISABLED'}
                       </span>
                     </td>
                     <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                         <button
                           onClick={() => {
+                            const discPct = f.lim_discount_pct !== undefined && f.lim_discount_pct !== null ? Number(f.lim_discount_pct) : 0.10;
                             setEditingItem(f);
                             setFuturesForm({
                               symbol: f.symbol,
@@ -666,6 +675,8 @@ export default function DerivativesPage() {
                               min_notional: String(f.min_notional ?? '0'),
                               max_slippage_pct: String(f.max_slippage_pct ?? '5.0'),
                               lim_discount_enabled: f.lim_discount_enabled ?? true,
+                              lim_discount_pct: discPct.toFixed(4),
+                              lim_discount_display: String(Number((discPct * 100).toFixed(2))),
                               funding_rate_hourly: f.funding_rate_hourly,
                               liquidation_fee_rate: f.liquidation_fee_rate,
                               liquidation_threshold: f.liquidation_threshold,
@@ -1581,17 +1592,35 @@ export default function DerivativesPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', marginBottom: '14px' }}>
-                <input
-                  type="checkbox"
-                  id="futures_lim_discount_enabled"
-                  checked={futuresForm.lim_discount_enabled}
-                  onChange={(e) => setFuturesForm({ ...futuresForm, lim_discount_enabled: e.target.checked })}
-                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-solid)' }}
-                />
-                <label htmlFor="futures_lim_discount_enabled" style={{ fontSize: '13px', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>
-                  Enable LIM Fee Discount for this contract (qualifying VIP LIM holders receive fee discount)
-                </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', marginBottom: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                  <input
+                    type="checkbox"
+                    id="futures_lim_discount_enabled"
+                    checked={futuresForm.lim_discount_enabled}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, lim_discount_enabled: e.target.checked })}
+                    style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-solid)' }}
+                  />
+                  <label htmlFor="futures_lim_discount_enabled" style={{ fontSize: '13px', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>
+                    Enable LIM Fee Discount for this contract
+                  </label>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: '130px' }}>
+                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>Discount %</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="99"
+                    value={futuresForm.lim_discount_display ?? '10'}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const num = Math.max(0, Math.min(99, parseFloat(raw) || 0));
+                      setFuturesForm({ ...futuresForm, lim_discount_display: raw, lim_discount_pct: (num / 100).toFixed(4) });
+                    }}
+                    style={{ width: '72px', padding: '6px 8px', background: 'var(--bg-elevated, var(--bg-surface-2))', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
+                  />
+                </div>
               </div>
 
               <p style={{ margin: '0 0 12px', fontSize: '11px', color: 'var(--text-muted)' }}>

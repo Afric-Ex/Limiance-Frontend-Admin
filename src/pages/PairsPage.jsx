@@ -18,6 +18,8 @@ const defaultPairForm = {
   min_notional: '0',
   max_slippage_pct: '5.0',
   lim_discount_enabled: true,
+  lim_discount_pct: '0.10',
+  lim_discount_display: '10',
   mark_price: '0',
   index_price: '0',
   is_active: true,
@@ -120,6 +122,7 @@ export default function PairsPage() {
           min_notional: String(pairForm.min_notional || '0').trim(),
           max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
           lim_discount_enabled: Boolean(pairForm.lim_discount_enabled),
+          lim_discount_pct: String(pairForm.lim_discount_pct || '0.10').trim(),
         }),
       });
       showToast(`Trading pair ${base}/${quote} created.`);
@@ -133,6 +136,7 @@ export default function PairsPage() {
 
   const handleEditPair = (pair) => {
     setEditingPair(pair);
+    const discPct = pair.lim_discount_pct !== undefined && pair.lim_discount_pct !== null ? Number(pair.lim_discount_pct) : 0.10;
     setPairForm({
       ...defaultPairForm,
       base_asset: pair.base_asset,
@@ -145,6 +149,8 @@ export default function PairsPage() {
       min_notional: String(pair.min_notional ?? '0'),
       max_slippage_pct: String(pair.max_slippage_pct ?? '5.0'),
       lim_discount_enabled: pair.lim_discount_enabled ?? true,
+      lim_discount_pct: discPct.toFixed(4),
+      lim_discount_display: String(Number((discPct * 100).toFixed(2))),
       mark_price: String(pair.mark_price ?? '0'),
       index_price: String(pair.index_price ?? '0'),
     });
@@ -174,6 +180,7 @@ export default function PairsPage() {
           min_notional: String(pairForm.min_notional || '0').trim(),
           max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
           lim_discount_enabled: Boolean(pairForm.lim_discount_enabled),
+          lim_discount_pct: String(pairForm.lim_discount_pct || '0.10').trim(),
         }),
       });
       showToast(`${editingPair.symbol} trading rules and prices updated.`);
@@ -442,7 +449,9 @@ export default function PairsPage() {
                         border: `1px solid ${p.lim_discount_enabled !== false ? 'rgba(99, 102, 241, 0.3)' : 'rgba(156, 163, 175, 0.2)'}`,
                       }}
                     >
-                      {p.lim_discount_enabled !== false ? 'ELIGIBLE' : 'DISABLED'}
+                      {p.lim_discount_enabled !== false
+                        ? `ELIGIBLE (${Number(((p.lim_discount_pct !== undefined && p.lim_discount_pct !== null ? Number(p.lim_discount_pct) : 0.10) * 100).toFixed(2))}%)`
+                        : 'DISABLED'}
                     </span>
                   </td>
                   <td style={{ padding: '14px 18px', textAlign: 'right' }}>
@@ -615,17 +624,35 @@ export default function PairsPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px' }}>
-                <input
-                  type="checkbox"
-                  id="pair_lim_discount_enabled"
-                  checked={pairForm.lim_discount_enabled}
-                  onChange={(e) => setPairForm({ ...pairForm, lim_discount_enabled: e.target.checked })}
-                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-solid)' }}
-                />
-                <label htmlFor="pair_lim_discount_enabled" style={{ fontSize: '13px', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>
-                  Enable LIM Fee Discount for this pair (qualifying VIP LIM holders receive fee discount)
-                </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                  <input
+                    type="checkbox"
+                    id="pair_lim_discount_enabled"
+                    checked={pairForm.lim_discount_enabled}
+                    onChange={(e) => setPairForm({ ...pairForm, lim_discount_enabled: e.target.checked })}
+                    style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-solid)' }}
+                  />
+                  <label htmlFor="pair_lim_discount_enabled" style={{ fontSize: '13px', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>
+                    Enable LIM Fee Discount for this pair
+                  </label>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: '130px' }}>
+                  <label style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>Discount %</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="99"
+                    value={pairForm.lim_discount_display ?? '10'}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const num = Math.max(0, Math.min(99, parseFloat(raw) || 0));
+                      setPairForm({ ...pairForm, lim_discount_display: raw, lim_discount_pct: (num / 100).toFixed(4) });
+                    }}
+                    style={{ width: '72px', padding: '6px 8px', background: 'var(--bg-elevated, var(--bg-surface-2))', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
+                  />
+                </div>
               </div>
 
               <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-muted)' }}>
