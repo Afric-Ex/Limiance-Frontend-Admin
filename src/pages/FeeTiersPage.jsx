@@ -20,6 +20,8 @@ export default function FeeTiersPage() {
   const [activeTab, setActiveTab] = useState('tiers'); // 'tiers' | 'platform' | 'kyc'
   const [feeTiers, setFeeTiers] = useState([]);
   const [platformFees, setPlatformFees] = useState([]);
+  const [listedPairs, setListedPairs] = useState([]);
+  const [customFeeName, setCustomFeeName] = useState('');
   const [kycLimits, setKycLimits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
@@ -42,7 +44,7 @@ export default function FeeTiersPage() {
   });
 
   const [feeForm, setFeeForm] = useState({
-    name: '',
+    name: 'Spot',
     percentage: '0.001',
     fixed_amount: '0',
   });
@@ -61,10 +63,11 @@ export default function FeeTiersPage() {
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [tierRes, feeRes, kycRes] = await Promise.allSettled([
+      const [tierRes, feeRes, kycRes, pairRes] = await Promise.allSettled([
         api('/api/fee-tiers'),
         api('/api/fees'),
         api('/api/kyc-limits'),
+        api('/api/pairs'),
       ]);
 
       if (tierRes.status === 'fulfilled') {
@@ -78,6 +81,11 @@ export default function FeeTiersPage() {
       if (kycRes.status === 'fulfilled') {
         const d = kycRes.value;
         setKycLimits(Array.isArray(d) ? d : d?.limits || d?.data || []);
+      }
+      if (pairRes.status === 'fulfilled') {
+        const d = pairRes.value;
+        const rows = Array.isArray(d) ? d : d?.pairs || d?.data || [];
+        setListedPairs(rows.map((p) => p.symbol || `${p.base_asset || p.base}/${p.quote_asset || p.quote}`).filter(Boolean));
       }
     } catch (err) {
       console.error(err);
@@ -134,6 +142,11 @@ export default function FeeTiersPage() {
   // --- Platform Fee Actions ---
   const handleSaveFee = async (e) => {
     e.preventDefault();
+    const resolvedName = feeForm.name === '__custom__' ? customFeeName.trim() : feeForm.name.trim();
+    if (!resolvedName) {
+      showToast('Please select or enter a fee name', 'error');
+      return;
+    }
     try {
       if (editingItem) {
         await api(`/api/fees/${editingItem.name}`, {
@@ -147,9 +160,9 @@ export default function FeeTiersPage() {
       } else {
         await api('/api/fees', {
           method: 'POST',
-          body: feeForm,
+          body: { ...feeForm, name: resolvedName },
         });
-        showToast(`Created fee rule ${feeForm.name}`);
+        showToast(`Created fee rule ${resolvedName}`);
       }
       setFeeModalOpen(false);
       fetchAll();
@@ -267,7 +280,8 @@ export default function FeeTiersPage() {
             <button
               onClick={() => {
                 setEditingItem(null);
-                setFeeForm({ name: '', percentage: '0.001', fixed_amount: '0' });
+                setCustomFeeName('');
+                setFeeForm({ name: 'Spot', percentage: '0.001', fixed_amount: '0' });
                 setFeeModalOpen(true);
               }}
               style={{
@@ -850,14 +864,39 @@ export default function FeeTiersPage() {
               {!editingItem && (
                 <div style={{ marginBottom: '14px' }}>
                   <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Fee Name / Operation</label>
-                  <input
-                    type="text"
+                  <select
                     required
                     value={feeForm.name}
                     onChange={(e) => setFeeForm({ ...feeForm, name: e.target.value })}
-                    placeholder="e.g. withdrawal_handling, p2p_escrow"
                     style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
-                  />
+                  >
+                    <optgroup label="Platform Operations">
+                      <option value="Spot">Spot</option>
+                      <option value="Futures">Futures</option>
+                      <option value="Margin">Margin</option>
+                      <option value="Withdrawal">Withdrawal</option>
+                      <option value="P2P">P2P</option>
+                      <option value="Conversion">Conversion</option>
+                    </optgroup>
+                    {listedPairs.length > 0 && (
+                      <optgroup label="Trading Pairs">
+                        {listedPairs.map((pair) => (
+                          <option key={pair} value={pair}>{pair}</option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <option value="__custom__">Custom identifier...</option>
+                  </select>
+                  {feeForm.name === '__custom__' && (
+                    <input
+                      type="text"
+                      required
+                      value={customFeeName}
+                      onChange={(e) => setCustomFeeName(e.target.value)}
+                      placeholder="e.g. withdrawal_handling, p2p_escrow"
+                      style={{ width: '100%', padding: '10px', marginTop: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                    />
+                  )}
                 </div>
               )}
               <div style={{ marginBottom: '14px' }}>
