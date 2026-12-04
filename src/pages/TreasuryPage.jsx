@@ -398,7 +398,12 @@ export default function TreasuryPage() {
     setCollectionLoading(true);
     try {
       const res = await api('/api/collection-accounts');
-      setCollectionAccounts(res.collection_accounts || []);
+      const normalized = (res.collection_accounts || []).map((item) =>
+        item && item.account
+          ? { ...item.account, balances: item.balances ?? item.account.balances ?? [] }
+          : item
+      );
+      setCollectionAccounts(normalized);
     } catch (err) {
       console.error('Failed to load collection accounts:', err);
       showToast(err.message || 'Failed to load fee collection accounts', 'error');
@@ -1262,9 +1267,17 @@ export default function TreasuryPage() {
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: '16px' }}>
-              {collectionAccounts.map((acc) => {
-                const balances = acc.balances || {};
-                const balanceEntries = Object.entries(balances);
+              {collectionAccounts.map((rawAcc) => {
+                const acc = rawAcc?.account ? { ...rawAcc.account, balances: rawAcc.balances ?? [] } : rawAcc;
+                const rawBalances = acc?.balances;
+                const balanceEntries = Array.isArray(rawBalances)
+                  ? rawBalances
+                      .filter((b) => b && typeof b === 'object' && b.symbol)
+                      .map((b) => [String(b.symbol), String(b.balance ?? '0')])
+                  : Object.entries(rawBalances || {}).map(([sym, bal]) => [
+                      sym,
+                      bal && typeof bal === 'object' ? String(bal.balance ?? '0') : String(bal ?? '0'),
+                    ]);
 
                 return (
                   <div
@@ -1506,21 +1519,21 @@ export default function TreasuryPage() {
                   </thead>
                   <tbody>
                     {collectionTransactions.map((tx, idx) => (
-                      <tr key={tx.id || idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                      <tr key={tx.entry_id || tx.id || idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                         <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
                           {tx.created_at ? new Date(tx.created_at).toLocaleString() : '—'}
                         </td>
                         <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {tx.symbol}
+                          {tx.currency || tx.symbol || '—'}
                         </td>
-                        <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--success-text)', fontWeight: 600 }}>
-                          +{tx.amount}
+                        <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: String(tx.direction).toUpperCase() === 'DEBIT' ? 'var(--danger-text)' : 'var(--success-text)', fontWeight: 600 }}>
+                          {String(tx.direction).toUpperCase() === 'DEBIT' ? '-' : '+'}{tx.amount}
                         </td>
                         <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-primary)' }}>
-                          {tx.balance_after || '—'}
+                          {tx.balance_after || tx.tx_type || '—'}
                         </td>
                         <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-tertiary)', fontSize: '11px' }}>
-                          {tx.reference_id || tx.order_id || '—'}
+                          {tx.description || tx.transaction_id || tx.reference_id || tx.order_id || '—'}
                         </td>
                       </tr>
                     ))}
