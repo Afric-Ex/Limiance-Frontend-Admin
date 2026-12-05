@@ -522,6 +522,9 @@ export default function FeeTiersPage() {
             boxShadow: 'var(--shadow-md)',
           }}
         >
+          <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-subtle)', fontSize: '12px', color: 'var(--text-secondary)', background: 'var(--bg-surface)' }}>
+            Per-pair <strong>trading execution fees</strong> (Spot/Margin maker & taker, Futures maker & taker) are configured on <strong>Trading Pairs</strong> and <strong>Derivatives</strong> pages. Use this section only for service-level fees (withdrawal, P2P, conversion, funding, margin liquidation, etc.).
+          </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-subtle)' }}>
@@ -870,21 +873,13 @@ export default function FeeTiersPage() {
                     onChange={(e) => setFeeForm({ ...feeForm, name: e.target.value })}
                     style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
                   >
-                    <optgroup label="Platform Operations">
-                      <option value="Spot">Spot</option>
-                      <option value="Futures">Futures</option>
-                      <option value="Margin">Margin</option>
+                    <optgroup label="Platform / Service Operations">
                       <option value="Withdrawal">Withdrawal</option>
                       <option value="P2P">P2P</option>
                       <option value="Conversion">Conversion</option>
+                      <option value="Funding">Funding</option>
+                      <option value="spot_margin_liquidation_fee">Margin Liquidation</option>
                     </optgroup>
-                    {listedPairs.length > 0 && (
-                      <optgroup label="Trading Pairs">
-                        {listedPairs.map((pair) => (
-                          <option key={pair} value={pair}>{pair}</option>
-                        ))}
-                      </optgroup>
-                    )}
                     <option value="__custom__">Custom identifier...</option>
                   </select>
                   {feeForm.name === '__custom__' && (

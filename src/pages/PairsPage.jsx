@@ -20,6 +20,11 @@ const defaultPairForm = {
   lim_discount_enabled: true,
   lim_discount_pct: '0.10',
   lim_discount_display: '10',
+  // per-pair trading fee overrides (% in UI; empty = fallback to tier/default)
+  spot_maker_fee_pct: '',
+  spot_taker_fee_pct: '',
+  margin_maker_fee_pct: '',
+  margin_taker_fee_pct: '',
   mark_price: '0',
   index_price: '0',
   is_active: true,
@@ -123,6 +128,10 @@ export default function PairsPage() {
           max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
           lim_discount_enabled: Boolean(pairForm.lim_discount_enabled),
           lim_discount_pct: String(pairForm.lim_discount_pct || '0.10').trim(),
+          spot_maker_fee: feePctToRate(pairForm.spot_maker_fee_pct),
+          spot_taker_fee: feePctToRate(pairForm.spot_taker_fee_pct),
+          margin_maker_fee: feePctToRate(pairForm.margin_maker_fee_pct),
+          margin_taker_fee: feePctToRate(pairForm.margin_taker_fee_pct),
         }),
       });
       showToast(`Trading pair ${base}/${quote} created.`);
@@ -132,6 +141,14 @@ export default function PairsPage() {
     } catch (err) {
       showToast(err.message || 'Failed to create pair', 'error');
     }
+  };
+
+  const feeRateToPct = (v) => (v === undefined || v === null || v === '') ? '' : String(Number((Number(v) * 100).toFixed(6)));
+  const feePctToRate = (v) => {
+    if (v === undefined || v === null || String(v).trim() === '') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) return null;
+    return (n / 100).toFixed(8);
   };
 
   const handleEditPair = (pair) => {
@@ -151,6 +168,10 @@ export default function PairsPage() {
       lim_discount_enabled: pair.lim_discount_enabled ?? true,
       lim_discount_pct: discPct.toFixed(4),
       lim_discount_display: String(Number((discPct * 100).toFixed(2))),
+      spot_maker_fee_pct: feeRateToPct(pair.spot_maker_fee),
+      spot_taker_fee_pct: feeRateToPct(pair.spot_taker_fee),
+      margin_maker_fee_pct: feeRateToPct(pair.margin_maker_fee),
+      margin_taker_fee_pct: feeRateToPct(pair.margin_taker_fee),
       mark_price: String(pair.mark_price ?? '0'),
       index_price: String(pair.index_price ?? '0'),
     });
@@ -181,6 +202,10 @@ export default function PairsPage() {
           max_slippage_pct: String(pairForm.max_slippage_pct || '5.0').trim(),
           lim_discount_enabled: Boolean(pairForm.lim_discount_enabled),
           lim_discount_pct: String(pairForm.lim_discount_pct || '0.10').trim(),
+          spot_maker_fee: feePctToRate(pairForm.spot_maker_fee_pct),
+          spot_taker_fee: feePctToRate(pairForm.spot_taker_fee_pct),
+          margin_maker_fee: feePctToRate(pairForm.margin_maker_fee_pct),
+          margin_taker_fee: feePctToRate(pairForm.margin_taker_fee_pct),
         }),
       });
       showToast(`${editingPair.symbol} trading rules and prices updated.`);
@@ -621,6 +646,31 @@ export default function PairsPage() {
                     onChange={(e) => setPairForm({ ...pairForm, max_slippage_pct: e.target.value })}
                     style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '14px' }}
                   />
+                </div>
+              </div>
+
+              <div style={{ padding: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px' }}>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>Trading Fees (per pair)</div>
+                <p style={{ margin: '0 0 10px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                  Set spot and margin maker/taker fees individually. Leave blank to fall back to the default/VIP tier rate. Values are percentages (e.g. 0.1 = 0.1%).
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '4px' }}>Spot Maker Fee (%)</label>
+                    <input type="number" step="0.001" min="0" max="10" placeholder="Fallback (tier/default)" value={pairForm.spot_maker_fee_pct} onChange={(e) => setPairForm({ ...pairForm, spot_maker_fee_pct: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-elevated, var(--bg-surface-2))', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '4px' }}>Spot Taker Fee (%)</label>
+                    <input type="number" step="0.001" min="0" max="10" placeholder="Fallback (tier/default)" value={pairForm.spot_taker_fee_pct} onChange={(e) => setPairForm({ ...pairForm, spot_taker_fee_pct: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-elevated, var(--bg-surface-2))', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '4px' }}>Margin Maker Fee (%)</label>
+                    <input type="number" step="0.001" min="0" max="10" placeholder="Fallback (tier/default)" value={pairForm.margin_maker_fee_pct} onChange={(e) => setPairForm({ ...pairForm, margin_maker_fee_pct: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-elevated, var(--bg-surface-2))', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '4px' }}>Margin Taker Fee (%)</label>
+                    <input type="number" step="0.001" min="0" max="10" placeholder="Fallback (tier/default)" value={pairForm.margin_taker_fee_pct} onChange={(e) => setPairForm({ ...pairForm, margin_taker_fee_pct: e.target.value })} style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-elevated, var(--bg-surface-2))', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }} />
+                  </div>
                 </div>
               </div>
 

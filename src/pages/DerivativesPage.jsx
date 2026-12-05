@@ -68,6 +68,8 @@ export default function DerivativesPage() {
     lim_discount_enabled: true,
     lim_discount_pct: '0.10',
     lim_discount_display: '10',
+    maker_fee_pct: '',
+    taker_fee_pct: '',
     funding_rate_hourly: '0.0001',
     liquidation_fee_rate: '0.015',
     liquidation_threshold: '1',
@@ -227,6 +229,8 @@ export default function DerivativesPage() {
             max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
             lim_discount_enabled: Boolean(futuresForm.lim_discount_enabled),
             lim_discount_pct: String(futuresForm.lim_discount_pct || '0.10').trim(),
+            maker_fee: futuresForm.maker_fee_pct === '' || futuresForm.maker_fee_pct == null ? null : (Number(futuresForm.maker_fee_pct) / 100).toFixed(8),
+            taker_fee: futuresForm.taker_fee_pct === '' || futuresForm.taker_fee_pct == null ? null : (Number(futuresForm.taker_fee_pct) / 100).toFixed(8),
             funding_rate_hourly: futuresForm.funding_rate_hourly,
             liquidation_fee_rate: futuresForm.liquidation_fee_rate,
             liquidation_threshold: futuresForm.liquidation_threshold,
@@ -247,6 +251,8 @@ export default function DerivativesPage() {
             max_slippage_pct: String(futuresForm.max_slippage_pct || '5.0').trim(),
             lim_discount_enabled: Boolean(futuresForm.lim_discount_enabled),
             lim_discount_pct: String(futuresForm.lim_discount_pct || '0.10').trim(),
+            maker_fee: futuresForm.maker_fee_pct === '' || futuresForm.maker_fee_pct == null ? null : (Number(futuresForm.maker_fee_pct) / 100).toFixed(8),
+            taker_fee: futuresForm.taker_fee_pct === '' || futuresForm.taker_fee_pct == null ? null : (Number(futuresForm.taker_fee_pct) / 100).toFixed(8),
             symbol: futuresForm.symbol.toUpperCase(),
           },
         });
@@ -391,6 +397,8 @@ export default function DerivativesPage() {
                   lim_discount_enabled: true,
                   lim_discount_pct: '0.10',
                   lim_discount_display: '10',
+                  maker_fee_pct: '',
+                  taker_fee_pct: '',
                   funding_rate_hourly: '0.0001',
                   liquidation_fee_rate: '0.015',
                   liquidation_threshold: '1',
@@ -677,6 +685,8 @@ export default function DerivativesPage() {
                               lim_discount_enabled: f.lim_discount_enabled ?? true,
                               lim_discount_pct: discPct.toFixed(4),
                               lim_discount_display: String(Number((discPct * 100).toFixed(2))),
+                              maker_fee_pct: (f.maker_fee !== undefined && f.maker_fee !== null && f.maker_fee !== '') ? String(Number((Number(f.maker_fee) * 100).toFixed(6))) : '',
+                              taker_fee_pct: (f.taker_fee !== undefined && f.taker_fee !== null && f.taker_fee !== '') ? String(Number((Number(f.taker_fee) * 100).toFixed(6))) : '',
                               funding_rate_hourly: f.funding_rate_hourly,
                               liquidation_fee_rate: f.liquidation_fee_rate,
                               liquidation_threshold: f.liquidation_threshold,
@@ -1514,6 +1524,34 @@ export default function DerivativesPage() {
                     value={futuresForm.liquidation_fee_rate}
                     onChange={(e) => setFuturesForm({ ...futuresForm, liquidation_fee_rate: e.target.value })}
                     placeholder="0.015"
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Maker Fee (%) <span style={{ color: 'var(--text-muted)' }}>(blank = fallback)</span></label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    max="10"
+                    value={futuresForm.maker_fee_pct}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, maker_fee_pct: e.target.value })}
+                    placeholder="Fallback (tier/default)"
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Taker Fee (%) <span style={{ color: 'var(--text-muted)' }}>(blank = fallback)</span></label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    max="10"
+                    value={futuresForm.taker_fee_pct}
+                    onChange={(e) => setFuturesForm({ ...futuresForm, taker_fee_pct: e.target.value })}
+                    placeholder="Fallback (tier/default)"
                     style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
                   />
                 </div>
