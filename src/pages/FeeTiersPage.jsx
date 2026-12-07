@@ -44,7 +44,7 @@ export default function FeeTiersPage() {
   });
 
   const [feeForm, setFeeForm] = useState({
-    name: 'Spot',
+    name: 'Withdrawal',
     percentage: '0.001',
     fixed_amount: '0',
   });
@@ -281,7 +281,7 @@ export default function FeeTiersPage() {
               onClick={() => {
                 setEditingItem(null);
                 setCustomFeeName('');
-                setFeeForm({ name: 'Spot', percentage: '0.001', fixed_amount: '0' });
+                setFeeForm({ name: 'Withdrawal', percentage: '0.001', fixed_amount: '0' });
                 setFeeModalOpen(true);
               }}
               style={{
