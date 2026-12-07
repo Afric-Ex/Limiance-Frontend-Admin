@@ -272,6 +272,11 @@ export default function ReportsPage() {
                   <tr key={idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                     <td style={{ padding: '12px 18px', fontWeight: 700, color: 'var(--success-text)', fontFamily: 'var(--font-mono)' }}>
                       {row.fee_asset || 'UNKNOWN'}
+                      {row.market_type && (
+                        <span style={{ marginLeft: '8px', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', background: 'var(--bg-surface-2)', color: 'var(--text-secondary)', fontWeight: 700, textTransform: 'uppercase' }}>
+                          {row.market_type}
+                        </span>
+                      )}
                     </td>
                     <td style={{ padding: '12px 18px', color: 'var(--text-primary)', fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
                       {Number(row.total_fee || 0).toLocaleString(undefined, { maximumFractionDigits: 8 })}

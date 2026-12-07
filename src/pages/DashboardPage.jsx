@@ -559,7 +559,7 @@ export default function DashboardPage() {
           {/* Revenue Breakdown Donut Chart */}
           <ChartCard
             title="Platform Revenue Streams & Fee Composition"
-            subtitle="24h protocol monetization split across Spot fees, Withdrawal gas fees, and Margin interest"
+            subtitle="24h protocol monetization split across Spot, Margin, Futures fees, Withdrawal fees, and Margin interest"
             icon={DollarSign}
             badge={`Est. ARR: $${fmtUsd((parseFloat(rev24h) || 0) * 365)}`}
             badgeColor="var(--warning-text)"

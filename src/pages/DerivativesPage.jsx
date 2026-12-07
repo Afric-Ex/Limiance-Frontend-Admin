@@ -1351,6 +1351,7 @@ export default function DerivativesPage() {
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-tertiary)' }}>
+                    <th style={{ padding: '12px 14px' }}>Market</th>
                     <th style={{ padding: '12px 14px' }}>Asset</th>
                     <th style={{ padding: '12px 14px' }}>Liquidity Role</th>
                     <th style={{ padding: '12px 14px' }}>Total Fee Collected</th>
@@ -1361,13 +1362,30 @@ export default function DerivativesPage() {
                 <tbody>
                   {feeReport.length === 0 ? (
                     <tr>
-                      <td colSpan="5" style={{ padding: '30px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
+                      <td colSpan="6" style={{ padding: '30px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
                         No fee revenue history recorded yet.
                       </td>
                     </tr>
                   ) : (
-                    feeReport.map((row, idx) => (
+                    feeReport.map((row, idx) => {
+                      const market = (row.market_type || 'spot').toUpperCase();
+                      const usdVal = row.revenue_usd ?? row.total_fee_usd ?? row.value_usd;
+                      return (
                       <tr key={idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                        <td style={{ padding: '12px 14px' }}>
+                          <span
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: '4px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              background: market === 'FUTURES' ? 'rgba(245, 158, 11, 0.15)' : market === 'MARGIN' ? 'rgba(168, 85, 247, 0.15)' : 'rgba(59, 130, 246, 0.15)',
+                              color: market === 'FUTURES' ? 'var(--warning-text)' : market === 'MARGIN' ? '#c084fc' : 'var(--info-text)',
+                            }}
+                          >
+                            {market}
+                          </span>
+                        </td>
                         <td style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text-primary)' }}>
                           {row.fee_asset}
                         </td>
@@ -1392,10 +1410,11 @@ export default function DerivativesPage() {
                           {Number(row.trade_count || 0).toLocaleString()}
                         </td>
                         <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: 'var(--text-primary)' }}>
-                          ${row.total_fee_usd || row.value_usd ? Number(row.total_fee_usd || row.value_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
+                          {usdVal != null && usdVal !== '' ? `$${Number(usdVal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

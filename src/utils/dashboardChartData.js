@@ -56,11 +56,15 @@ export function formatUserGrowthHistory(points = [], currentTotalActive = 0) {
  */
 export function formatRevenueBreakdownData(metrics) {
   const spotFees = parseFloat(metrics?.revenue?.spotFees24h ?? metrics?.revenue?.spot_fees_24h ?? 0) || 0;
+  const marginFees = parseFloat(metrics?.revenue?.marginFees24h ?? metrics?.revenue?.margin_fees_24h ?? 0) || 0;
+  const futuresFees = parseFloat(metrics?.revenue?.futuresFees24h ?? metrics?.revenue?.futures_fees_24h ?? 0) || 0;
   const wdFees = parseFloat(metrics?.revenue?.withdrawalFees24h ?? metrics?.revenue?.withdrawal_fees_24h ?? 0) || 0;
   const marginInterest = parseFloat(metrics?.revenue?.marginInterest24h ?? metrics?.revenue?.margin_interest_24h ?? 0) || 0;
 
   return [
     { label: 'Spot Trading Fees', value: spotFees, color: 'var(--info-text)' },
+    { label: 'Margin Trading Fees', value: marginFees, color: '#c084fc' },
+    { label: 'Futures Trading Fees', value: futuresFees, color: 'var(--success-text)' },
     { label: 'Withdrawal Fees', value: wdFees, color: 'var(--accent-sky)' },
     { label: 'Margin Borrow Interest', value: marginInterest, color: 'var(--warning-text)' },
   ];
