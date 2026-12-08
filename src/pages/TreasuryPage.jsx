@@ -389,7 +389,13 @@ export default function TreasuryPage() {
   const [selectedCollectionAcc, setSelectedCollectionAcc] = useState(null);
   const [collectionTransactions, setCollectionTransactions] = useState([]);
   const [collectionTxsLoading, setCollectionTxsLoading] = useState(false);
-  const [collectionTxSymbol, setCollectionTxSymbol] = useState('');
+  const [collectionTxFilters, setCollectionTxFilters] = useState({
+    symbol: '',
+    userId: '',
+    tradeId: '',
+    startDate: '',
+    endDate: '',
+  });
   const [collectionTxPage, setCollectionTxPage] = useState(1);
   const [collectionTxTotalRecords, setCollectionTxTotalRecords] = useState(0);
   const [collectionTxTotalPages, setCollectionTxTotalPages] = useState(1);
@@ -432,9 +438,19 @@ export default function TreasuryPage() {
     }
   };
 
-  const openCollectionTransactions = async (acc, symbol = '', page = 1) => {
-    setSelectedCollectionAcc(acc);
-    setCollectionTxSymbol(symbol);
+  const ALL_COLLECTION_VAULTS = {
+    id: 'all',
+    name: 'All Fee Collection Vaults',
+    type: 'ALL_COLLECTIONS',
+  };
+
+  const openCollectionTransactions = async (acc, filterOverrides = null, page = 1) => {
+    const targetAcc = acc || ALL_COLLECTION_VAULTS;
+    const activeFilters = filterOverrides
+      ? { ...collectionTxFilters, ...filterOverrides }
+      : collectionTxFilters;
+    setSelectedCollectionAcc(targetAcc);
+    setCollectionTxFilters(activeFilters);
     setCollectionTxPage(page);
     setCollectionTxsLoading(true);
     try {
@@ -442,17 +458,28 @@ export default function TreasuryPage() {
         page: String(page),
         page_size: String(COLLECTION_TX_PAGE_SIZE),
       });
-      if (symbol.trim()) params.set('symbol', symbol.trim());
+      if (activeFilters.symbol?.trim()) params.set('symbol', activeFilters.symbol.trim());
+      if (activeFilters.userId?.trim()) params.set('user_id', activeFilters.userId.trim());
+      if (activeFilters.tradeId?.trim()) params.set('trade_id', activeFilters.tradeId.trim());
+      if (activeFilters.startDate?.trim()) params.set('start_date', activeFilters.startDate.trim());
+      if (activeFilters.endDate?.trim()) params.set('end_date', activeFilters.endDate.trim());
       const query = `?${params.toString()}`;
-      const res = await api(`/api/collection-accounts/${acc.id}/transactions${query}`);
+      const res = await api(`/api/collection-accounts/${targetAcc.id}/transactions${query}`);
       setCollectionTransactions(res.transactions || []);
       setCollectionTxTotalRecords(res.total_records ?? res.count ?? 0);
-      setCollectionTxTotalPages(res.total_pages ?? Math.max(1, Math.ceil((res.total_records ?? res.count ?? 0) / COLLECTION_TX_PAGE_SIZE)));
+      setCollectionTxTotalPages(
+        res.total_pages ?? Math.max(1, Math.ceil((res.total_records ?? res.count ?? 0) / COLLECTION_TX_PAGE_SIZE))
+      );
     } catch (err) {
       showToast(err.message || 'Failed to load account transactions', 'error');
     } finally {
       setCollectionTxsLoading(false);
     }
+  };
+
+  const resetCollectionTxFilters = () => {
+    const cleared = { symbol: '', userId: '', tradeId: '', startDate: '', endDate: '' };
+    openCollectionTransactions(selectedCollectionAcc || ALL_COLLECTION_VAULTS, cleared, 1);
   };
 
   const refreshAccountBalance = async (accId, symbol) => {
@@ -1207,7 +1234,33 @@ export default function TreasuryPage() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '10px' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() =>
+                  openCollectionTransactions(
+                    ALL_COLLECTION_VAULTS,
+                    { symbol: '', userId: '', tradeId: '', startDate: '', endDate: '' },
+                    1
+                  )
+                }
+                style={{
+                  padding: '8px 14px',
+                  background: 'var(--overlay-2)',
+                  border: '1px solid var(--border-medium)',
+                  borderRadius: '6px',
+                  color: 'var(--text-primary)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Clock size={13} /> Inspect All Fees
+              </button>
+
               <button
                 type="button"
                 onClick={fetchCollectionAccounts}
@@ -1251,8 +1304,383 @@ export default function TreasuryPage() {
             </div>
           </div>
 
-          {/* Accounts Grid */}
-          {collectionLoading && collectionAccounts.length === 0 ? (
+          {/* Full-Page Fee Transactions Inspector OR Accounts Grid */}
+          {selectedCollectionAcc ? (
+            <div
+              style={{
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border)',
+                borderRadius: '12px',
+                padding: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px',
+              }}
+            >
+              {/* Top Inspector Header */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCollectionAcc(null)}
+                      style={{
+                        padding: '6px 12px',
+                        background: 'var(--bg-surface)',
+                        border: '1px solid var(--border-medium)',
+                        borderRadius: '6px',
+                        color: 'var(--text-primary)',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ← Back to Vaults
+                    </button>
+                    <span style={{ fontWeight: 700, fontSize: '16px', color: 'var(--text-primary)' }}>
+                      {selectedCollectionAcc.name} — Collected Fees
+                    </span>
+                    <span
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        background: 'rgba(77,119,240,0.12)',
+                        color: 'var(--info-text)',
+                        border: '1px solid rgba(77,119,240,0.25)',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {selectedCollectionAcc.type}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '6px' }}>
+                    {selectedCollectionAcc.id === 'all'
+                      ? 'Showing all fees collected across every exchange vault'
+                      : `Account ID: ${selectedCollectionAcc.id}`}{' '}
+                    · {collectionTxTotalRecords.toLocaleString()} matching fee records
+                  </div>
+                </div>
+
+                {/* Vault Scope Switcher */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    Vault:
+                  </label>
+                  <select
+                    value={selectedCollectionAcc.id}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'all') {
+                        openCollectionTransactions(ALL_COLLECTION_VAULTS, null, 1);
+                      } else {
+                        const found = collectionAccounts.find((a) => (a?.account?.id || a?.id) === val);
+                        if (found) {
+                          const norm = found?.account ? { ...found.account, balances: found.balances ?? [] } : found;
+                          openCollectionTransactions(norm, null, 1);
+                        }
+                      }
+                    }}
+                    style={{
+                      padding: '7px 10px',
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-medium)',
+                      borderRadius: '6px',
+                      color: 'var(--text-primary)',
+                      fontSize: '12px',
+                    }}
+                  >
+                    <option value="all">All Fee Collection Vaults</option>
+                    {collectionAccounts.map((raw) => {
+                      const a = raw?.account || raw;
+                      return (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({a.type})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
+              {/* Filter Toolbar: Token/Pair, User ID, Trade ID, Start Date, End Date */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  openCollectionTransactions(selectedCollectionAcc, null, 1);
+                }}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                  gap: '10px',
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: '8px',
+                  padding: '12px',
+                  alignItems: 'end',
+                }}
+              >
+                <div>
+                  <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                    Token Symbol or Pair
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. USDT, LIM, BTC/USDT"
+                    value={collectionTxFilters.symbol}
+                    onChange={(e) => setCollectionTxFilters((prev) => ({ ...prev, symbol: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '12px' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                    User ID
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Payer user ID"
+                    value={collectionTxFilters.userId}
+                    onChange={(e) => setCollectionTxFilters((prev) => ({ ...prev, userId: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '12px' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                    Trade ID / Order ID
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Trade or order ID"
+                    value={collectionTxFilters.tradeId}
+                    onChange={(e) => setCollectionTxFilters((prev) => ({ ...prev, tradeId: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '12px' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={collectionTxFilters.startDate}
+                    onChange={(e) => setCollectionTxFilters((prev) => ({ ...prev, startDate: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '12px' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={collectionTxFilters.endDate}
+                    onChange={(e) => setCollectionTxFilters((prev) => ({ ...prev, endDate: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '12px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="submit"
+                    disabled={collectionTxsLoading}
+                    style={{
+                      flex: 1,
+                      padding: '7px 14px',
+                      background: 'var(--primary-solid)',
+                      border: 'none',
+                      borderRadius: '6px',
+                      color: '#fff',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <Search size={13} /> Filter
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetCollectionTxFilters}
+                    disabled={collectionTxsLoading}
+                    style={{
+                      padding: '7px 12px',
+                      background: 'var(--bg-card)',
+                      border: '1px solid var(--border-medium)',
+                      borderRadius: '6px',
+                      color: 'var(--text-secondary)',
+                      fontSize: '12px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Reset
+                  </button>
+                </div>
+              </form>
+
+              {/* Full Fee Records Table */}
+              <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--bg-surface)' }}>
+                {collectionTxsLoading ? (
+                  <div style={{ padding: '20px' }}>
+                    <ShimmerTableRows rows={8} cols={8} colWidths={['14%', '10%', '8%', '10%', '12%', '14%', '16%', '16%']} />
+                  </div>
+                ) : collectionTransactions.length === 0 ? (
+                  <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                    No fee collection transactions match the current filters.
+                  </div>
+                ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', minWidth: '960px' }}>
+                    <thead>
+                      <tr style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', textTransform: 'uppercase', fontSize: '11px' }}>
+                        <th style={{ padding: '11px 12px', textAlign: 'left' }}>Date / Time</th>
+                        <th style={{ padding: '11px 12px', textAlign: 'left' }}>Vault</th>
+                        <th style={{ padding: '11px 12px', textAlign: 'left' }}>Token</th>
+                        <th style={{ padding: '11px 12px', textAlign: 'left' }}>Pair</th>
+                        <th style={{ padding: '11px 12px', textAlign: 'right' }}>Fee Collected</th>
+                        <th style={{ padding: '11px 12px', textAlign: 'left' }}>User ID</th>
+                        <th style={{ padding: '11px 12px', textAlign: 'left' }}>Trade ID</th>
+                        <th style={{ padding: '11px 12px', textAlign: 'left' }}>Order / Type</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {collectionTransactions.map((tx, idx) => {
+                        const isDebit = String(tx.direction).toUpperCase() === 'DEBIT';
+                        const sym = tx.currency || tx.symbol || '—';
+                        return (
+                          <tr key={tx.entry_id || tx.id || idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                            <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                              {tx.created_at ? new Date(tx.created_at).toLocaleString() : '—'}
+                            </td>
+                            <td style={{ padding: '10px 12px' }}>
+                              <span
+                                style={{
+                                  padding: '2px 6px',
+                                  borderRadius: '4px',
+                                  fontSize: '10px',
+                                  fontWeight: 700,
+                                  background: 'rgba(77,119,240,0.12)',
+                                  color: 'var(--info-text)',
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                {(tx.vault_type || selectedCollectionAcc.type || 'FEE').replace('_COLLECTION', '')}
+                              </span>
+                            </td>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: tokenColor(sym) }} />
+                                {sym}
+                              </span>
+                            </td>
+                            <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
+                              {tx.pair || '—'}
+                            </td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace', color: isDebit ? 'var(--danger-text)' : 'var(--success-text)', fontWeight: 700 }}>
+                              {isDebit ? '-' : '+'}{tx.amount}
+                            </td>
+                            <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-primary)' }}>
+                              {tx.user_id ? (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                  <span
+                                    style={{ cursor: 'pointer', textDecoration: 'underline dotted' }}
+                                    title="Filter by this User ID"
+                                    onClick={() => openCollectionTransactions(selectedCollectionAcc, { userId: tx.user_id }, 1)}
+                                  >
+                                    {tx.user_id}
+                                  </span>
+                                  <CopyButton text={tx.user_id} size={11} color="var(--text-faint)" onCopied={() => showToast('User ID copied')} />
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-secondary)', fontSize: '11px' }}>
+                              {tx.trade_id ? (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                  <span title={tx.trade_id}>
+                                    {tx.trade_id.length > 24 ? `${tx.trade_id.slice(0, 24)}…` : tx.trade_id}
+                                  </span>
+                                  <CopyButton text={tx.trade_id} size={11} color="var(--text-faint)" onCopied={() => showToast('Trade ID copied')} />
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-tertiary)', fontSize: '11px' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                {tx.reason && (
+                                  <span style={{ fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', fontSize: '10px' }}>
+                                    {tx.reason}
+                                  </span>
+                                )}
+                                <span title={tx.description || tx.order_id || tx.transaction_id}>
+                                  {tx.order_id
+                                    ? `Ord: ${tx.order_id.length > 20 ? `${tx.order_id.slice(0, 20)}…` : tx.order_id}`
+                                    : tx.description || tx.transaction_id || '—'}
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* Pagination Footer */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <span style={{ color: 'var(--text-tertiary)', fontSize: '12px' }}>
+                  Showing page {collectionTxPage} of {Math.max(1, collectionTxTotalPages)} ({collectionTxTotalRecords.toLocaleString()} total records)
+                </span>
+                {collectionTxTotalPages > 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button
+                      type="button"
+                      disabled={collectionTxsLoading || collectionTxPage <= 1}
+                      onClick={() => openCollectionTransactions(selectedCollectionAcc, null, collectionTxPage - 1)}
+                      style={{
+                        padding: '6px 12px',
+                        background: 'var(--bg-surface)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-medium)',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        cursor: collectionTxsLoading || collectionTxPage <= 1 ? 'not-allowed' : 'pointer',
+                        opacity: collectionTxsLoading || collectionTxPage <= 1 ? 0.5 : 1,
+                      }}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={collectionTxsLoading || collectionTxPage >= collectionTxTotalPages}
+                      onClick={() => openCollectionTransactions(selectedCollectionAcc, null, collectionTxPage + 1)}
+                      style={{
+                        padding: '6px 12px',
+                        background: 'var(--bg-surface)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-medium)',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        cursor: collectionTxsLoading || collectionTxPage >= collectionTxTotalPages ? 'not-allowed' : 'pointer',
+                        opacity: collectionTxsLoading || collectionTxPage >= collectionTxTotalPages ? 0.5 : 1,
+                      }}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : collectionLoading && collectionAccounts.length === 0 ? (
             <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '24px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <tbody>
@@ -1381,7 +1809,13 @@ export default function TreasuryPage() {
                     <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '12px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                       <button
                         type="button"
-                        onClick={() => openCollectionTransactions(acc)}
+                        onClick={() =>
+                          openCollectionTransactions(
+                            acc,
+                            { symbol: '', userId: '', tradeId: '', startDate: '', endDate: '' },
+                            1
+                          )
+                        }
                         style={{
                           padding: '6px 12px',
                           background: 'var(--overlay-2)',
@@ -1458,123 +1892,6 @@ export default function TreasuryPage() {
                 </div>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── Modal: Collection Account Transactions ── */}
-      {selectedCollectionAcc && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem' }}>
-          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '14px', width: '100%', maxWidth: '780px', padding: '1.75rem', maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: 'var(--shadow-lg)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-                  {selectedCollectionAcc.name} — Ledger Transactions
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                  Type: {selectedCollectionAcc.type} · Account ID: {selectedCollectionAcc.id}
-                </div>
-              </div>
-              <button type="button" onClick={() => setSelectedCollectionAcc(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '18px', cursor: 'pointer' }}>✕</button>
-            </div>
-
-            {/* Filter toolbar */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '1rem' }}>
-              <input
-                type="text"
-                placeholder="Filter by Symbol (e.g. USDT, BTC)"
-                value={collectionTxSymbol}
-                onChange={(e) => setCollectionTxSymbol(e.target.value.toUpperCase())}
-                style={{ padding: '6px 10px', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '12px' }}
-              />
-              <button
-                type="button"
-                onClick={() => openCollectionTransactions(selectedCollectionAcc, collectionTxSymbol, 1)}
-                style={{ padding: '6px 12px', background: 'var(--primary-solid)', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
-              >
-                Filter
-              </button>
-            </div>
-
-            {/* Transactions table */}
-            <div style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '8px' }}>
-              {collectionTxsLoading ? (
-                <div style={{ padding: '20px' }}>
-                  <ShimmerTableRows rows={4} cols={5} colWidths={['20%', '20%', '20%', '20%', '20%']} />
-                </div>
-              ) : collectionTransactions.length === 0 ? (
-                <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                  No fee transactions recorded for this account.
-                </div>
-              ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Time</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Symbol</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Amount Credited</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Balance After</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'left' }}>Reference / Order</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {collectionTransactions.map((tx, idx) => (
-                      <tr key={tx.entry_id || tx.id || idx} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                        <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
-                          {tx.created_at ? new Date(tx.created_at).toLocaleString() : '—'}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {tx.currency || tx.symbol || '—'}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: String(tx.direction).toUpperCase() === 'DEBIT' ? 'var(--danger-text)' : 'var(--success-text)', fontWeight: 600 }}>
-                          {String(tx.direction).toUpperCase() === 'DEBIT' ? '-' : '+'}{tx.amount}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-primary)' }}>
-                          {tx.balance_after || tx.tx_type || '—'}
-                        </td>
-                        <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-tertiary)', fontSize: '11px' }}>
-                          {tx.description || tx.transaction_id || tx.reference_id || tx.order_id || '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {collectionTxTotalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', marginTop: '0.75rem' }}>
-                <button
-                  type="button"
-                  disabled={collectionTxsLoading || collectionTxPage <= 1}
-                  onClick={() => openCollectionTransactions(selectedCollectionAcc, collectionTxSymbol, collectionTxPage - 1)}
-                  style={{ padding: '6px 12px', background: 'var(--bg-surface-2)', color: 'var(--text-primary)', border: '1px solid var(--border-medium)', borderRadius: '6px', cursor: collectionTxsLoading || collectionTxPage <= 1 ? 'not-allowed' : 'pointer', opacity: collectionTxsLoading || collectionTxPage <= 1 ? 0.5 : 1 }}
-                >
-                  Previous
-                </button>
-                <span style={{ color: 'var(--text-tertiary)', fontSize: '12px' }}>
-                  Page {collectionTxPage} of {collectionTxTotalPages} ({collectionTxTotalRecords.toLocaleString()} transactions)
-                </span>
-                <button
-                  type="button"
-                  disabled={collectionTxsLoading || collectionTxPage >= collectionTxTotalPages}
-                  onClick={() => openCollectionTransactions(selectedCollectionAcc, collectionTxSymbol, collectionTxPage + 1)}
-                  style={{ padding: '6px 12px', background: 'var(--bg-surface-2)', color: 'var(--text-primary)', border: '1px solid var(--border-medium)', borderRadius: '6px', cursor: collectionTxsLoading || collectionTxPage >= collectionTxTotalPages ? 'not-allowed' : 'pointer', opacity: collectionTxsLoading || collectionTxPage >= collectionTxTotalPages ? 0.5 : 1 }}
-                >
-                  Next
-                </button>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
-              <button
-                type="button"
-                onClick={() => setSelectedCollectionAcc(null)}
-                style={{ padding: '8px 18px', background: 'var(--primary-solid)', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-              >
-                Close
-              </button>
-            </div>
           </div>
         </div>
       )}
