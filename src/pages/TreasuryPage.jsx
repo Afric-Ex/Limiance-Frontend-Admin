@@ -392,6 +392,7 @@ export default function TreasuryPage() {
   const [collectionTxFilters, setCollectionTxFilters] = useState({
     symbol: '',
     userId: '',
+    actorType: '',
     tradeId: '',
     startDate: '',
     endDate: '',
@@ -460,6 +461,7 @@ export default function TreasuryPage() {
       });
       if (activeFilters.symbol?.trim()) params.set('symbol', activeFilters.symbol.trim());
       if (activeFilters.userId?.trim()) params.set('user_id', activeFilters.userId.trim());
+      if (activeFilters.actorType?.trim()) params.set('actor_type', activeFilters.actorType.trim());
       if (activeFilters.tradeId?.trim()) params.set('trade_id', activeFilters.tradeId.trim());
       if (activeFilters.startDate?.trim()) params.set('start_date', activeFilters.startDate.trim());
       if (activeFilters.endDate?.trim()) params.set('end_date', activeFilters.endDate.trim());
@@ -478,7 +480,7 @@ export default function TreasuryPage() {
   };
 
   const resetCollectionTxFilters = () => {
-    const cleared = { symbol: '', userId: '', tradeId: '', startDate: '', endDate: '' };
+    const cleared = { symbol: '', userId: '', actorType: '', tradeId: '', startDate: '', endDate: '' };
     openCollectionTransactions(selectedCollectionAcc || ALL_COLLECTION_VAULTS, cleared, 1);
   };
 
@@ -1449,6 +1451,21 @@ export default function TreasuryPage() {
 
                 <div>
                   <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                    Account Type
+                  </label>
+                  <select
+                    value={collectionTxFilters.actorType}
+                    onChange={(e) => setCollectionTxFilters((prev) => ({ ...prev, actorType: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', background: 'var(--bg-card)', border: '1px solid var(--border-medium)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '12px' }}
+                  >
+                    <option value="">All (Users & Bots)</option>
+                    <option value="user">Real Users Only</option>
+                    <option value="bot">Bots Only</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
                     Trade ID / Order ID
                   </label>
                   <input
@@ -1580,14 +1597,49 @@ export default function TreasuryPage() {
                               </span>
                             </td>
                             <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
-                              {tx.pair || '—'}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <span>{tx.pair || '—'}</span>
+                                {tx.side && (
+                                  <span
+                                    style={{
+                                      padding: '1px 5px',
+                                      borderRadius: '3px',
+                                      fontSize: '10px',
+                                      fontWeight: 700,
+                                      background: tx.side === 'BUY' ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
+                                      color: tx.side === 'BUY' ? 'var(--success-text)' : 'var(--danger-text)',
+                                    }}
+                                  >
+                                    {tx.side}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td style={{ padding: '10px 12px', textAlign: 'right', fontFamily: 'monospace', color: isDebit ? 'var(--danger-text)' : 'var(--success-text)', fontWeight: 700 }}>
                               {isDebit ? '-' : '+'}{tx.amount}
                             </td>
                             <td style={{ padding: '10px 12px', fontFamily: 'monospace', color: 'var(--text-primary)' }}>
                               {tx.user_id ? (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                  <span
+                                    style={{
+                                      padding: '1px 5px',
+                                      borderRadius: '3px',
+                                      fontSize: '10px',
+                                      fontWeight: 700,
+                                      textTransform: 'uppercase',
+                                      background:
+                                        (tx.actor_type || (tx.user_id.startsWith('bot-') ? 'bot' : 'user')) === 'bot'
+                                          ? 'rgba(245,158,11,0.14)'
+                                          : 'rgba(16,185,129,0.14)',
+                                      color:
+                                        (tx.actor_type || (tx.user_id.startsWith('bot-') ? 'bot' : 'user')) === 'bot'
+                                          ? 'var(--warning-text, #f59e0b)'
+                                          : 'var(--success-text)',
+                                    }}
+                                  >
+                                    {tx.actor_type || (tx.user_id.startsWith('bot-') ? 'BOT' : 'USER')}
+                                  </span>
                                   <span
                                     style={{ cursor: 'pointer', textDecoration: 'underline dotted' }}
                                     title="Filter by this User ID"
