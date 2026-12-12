@@ -154,8 +154,10 @@ export default function FeeTiersPage() {
         await api(`/api/fees/${editingItem.name}`, {
           method: 'PATCH',
           body: {
-            percentage: feeForm.percentage,
-            fixed_amount: feeForm.fixed_amount,
+            // P2P is configured by buyer/seller % only; Conversion by
+            // spread (percentage fraction) only. Empty = backend skips.
+            percentage: editingItem.name === 'P2P' ? '' : feeForm.percentage,
+            fixed_amount: editingItem.name === 'P2P' || editingItem.name === 'Conversion' ? '' : feeForm.fixed_amount,
             buyer_percentage: feeForm.buyer_percentage,
             seller_percentage: feeForm.seller_percentage,
           },
@@ -164,7 +166,12 @@ export default function FeeTiersPage() {
       } else {
         await api('/api/fees', {
           method: 'POST',
-          body: { ...feeForm, name: resolvedName },
+          body: {
+            ...feeForm,
+            name: resolvedName,
+            percentage: resolvedName === 'P2P' ? '0' : feeForm.percentage,
+            fixed_amount: resolvedName === 'P2P' || resolvedName === 'Conversion' ? '0' : feeForm.fixed_amount,
+          },
         });
         showToast(`Created fee rule ${resolvedName}`);
       }
@@ -211,6 +218,12 @@ export default function FeeTiersPage() {
       showToast(err.message || 'Failed to save KYC limits', 'error');
     }
   };
+
+  // Effective fee name for the modal: the row being edited, or the
+  // create-form selection resolved through the custom-name field.
+  const effectiveFeeName = editingItem ? editingItem.name : feeForm.name === '__custom__' ? customFeeName : feeForm.name;
+  const isP2PFee = effectiveFeeName === 'P2P';
+  const isConversionFee = effectiveFeeName === 'Conversion';
 
   return (
     <div style={{ maxWidth: '1440px', margin: '0 auto', position: 'relative' }}>
@@ -554,20 +567,16 @@ export default function FeeTiersPage() {
                       {fee.name}
                     </td>
                     <td style={{ padding: '14px 18px', color: 'var(--info-text)', fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
-                      {(Number(fee.percentage) * 100).toFixed(4)}% ({fee.percentage})
-                      {fee.name === 'P2P' && (
-                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                          buyer {fee.buyer_percentage ?? 0}% · seller {fee.seller_percentage ?? 0}%
-                        </div>
-                      )}
-                      {fee.name === 'Conversion' && (
-                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                          = {(Number(fee.percentage) * 10000).toFixed(2)} bps spread
-                        </div>
+                      {fee.name === 'P2P' ? (
+                        <>buyer {fee.buyer_percentage ?? 0}% · seller {fee.seller_percentage ?? 0}%</>
+                      ) : fee.name === 'Conversion' ? (
+                        <>{(Number(fee.percentage) * 10000).toFixed(2)} bps spread</>
+                      ) : (
+                        <>{(Number(fee.percentage) * 100).toFixed(4)}% ({fee.percentage})</>
                       )}
                     </td>
                     <td style={{ padding: '14px 18px', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
-                      {fee.fixed_amount}
+                      {fee.name === 'P2P' || fee.name === 'Conversion' ? '—' : fee.fixed_amount}
                     </td>
                     <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
@@ -910,22 +919,37 @@ export default function FeeTiersPage() {
                   )}
                 </div>
               )}
-              <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Percentage Fee (decimal, e.g. 0.002 = 0.2%)</label>
-                <input
-                  type="text"
-                  required
-                  value={feeForm.percentage}
-                  onChange={(e) => setFeeForm({ ...feeForm, percentage: e.target.value })}
-                  style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
-                />
-              </div>
-              {(editingItem ? editingItem.name : feeForm.name === '__custom__' ? customFeeName : feeForm.name) === 'Conversion' && (
-                <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', margin: '-6px 0 14px' }}>
-                  Enforced as conversion spread = {(Number(feeForm.percentage || 0) * 10000).toFixed(2)} bps (default 15 bps), recorded as the conversion fee.
+              {!isP2PFee && !isConversionFee && (
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Percentage Fee (decimal, e.g. 0.002 = 0.2%)</label>
+                  <input
+                    type="text"
+                    required
+                    value={feeForm.percentage}
+                    onChange={(e) => setFeeForm({ ...feeForm, percentage: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
                 </div>
               )}
-              {(editingItem ? editingItem.name : feeForm.name === '__custom__' ? customFeeName : feeForm.name) === 'P2P' && (
+              {isConversionFee && (
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Conversion Spread (bps, e.g. 15 = 0.15%)</label>
+                  <input
+                    type="text"
+                    required
+                    value={feeForm.percentage === '' || feeForm.percentage == null ? '' : String(Math.round(Number(feeForm.percentage) * 1000000) / 100)}
+                    onChange={(e) => {
+                      const bps = e.target.value.trim();
+                      setFeeForm({ ...feeForm, percentage: bps === '' ? '' : String(Number(bps) / 10000) });
+                    }}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '6px' }}>
+                    Withheld from the converted amount at execution and recorded as the conversion fee. Default 15 bps.
+                  </div>
+                </div>
+              )}
+              {isP2PFee && (
                 <>
                   <div style={{ marginBottom: '14px' }}>
                     <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Buyer Fee % (e.g. 0.5 = 0.5%)</label>
@@ -950,16 +974,18 @@ export default function FeeTiersPage() {
                   </div>
                 </>
               )}
-              <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Fixed Flat Amount</label>
-                <input
-                  type="text"
-                  required
-                  value={feeForm.fixed_amount}
-                  onChange={(e) => setFeeForm({ ...feeForm, fixed_amount: e.target.value })}
-                  style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
-                />
-              </div>
+              {!isP2PFee && !isConversionFee && (
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Fixed Flat Amount</label>
+                  <input
+                    type="text"
+                    required
+                    value={feeForm.fixed_amount}
+                    onChange={(e) => setFeeForm({ ...feeForm, fixed_amount: e.target.value })}
+                    style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                  />
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '24px' }}>
                 <button
                   type="button"
