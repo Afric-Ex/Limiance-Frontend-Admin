@@ -378,6 +378,10 @@ export default function TreasuryPage() {
   const [refreshing, setRefreshing]     = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [toast, setToast]               = useState(null);
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 4000);
+  };
 
   // Fee Collection Accounts State
   const [collectionAccounts, setCollectionAccounts] = useState([]);
