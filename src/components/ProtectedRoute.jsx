@@ -18,6 +18,13 @@ export default function ProtectedRoute({ children, requiredRoles = [] }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  // Forced first-login setup: temporary-password sessions must change
+  // password and enroll TOTP before any full access (backend enforces
+  // the same restriction server-side; this keeps the UI consistent).
+  if ((user.must_change_password || user.totp_required) && location.pathname !== '/setup-security') {
+    return <Navigate to="/setup-security" state={{ from: location }} replace />;
+  }
+
   if (requiredRoles.length > 0) {
     const isAuthorized = requiredRoles.some(role => hasRole(role));
     if (!isAuthorized) {

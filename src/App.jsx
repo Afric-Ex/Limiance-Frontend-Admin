@@ -6,6 +6,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminLayout from './components/AdminLayout';
 import LoginPage from './pages/LoginPage';
+import SecuritySetupPage from './pages/SecuritySetupPage';
 import DashboardPage from './pages/DashboardPage';
 import RolesPage from './pages/RolesPage';
 import PoliciesPage from './pages/PoliciesPage';
@@ -47,6 +48,14 @@ function App() {
           <Router>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/setup-security"
+              element={
+                <ProtectedRoute>
+                  <SecuritySetupPage />
+                </ProtectedRoute>
+              }
+            />
 
             <Route
               path="/"

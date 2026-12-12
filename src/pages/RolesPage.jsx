@@ -20,11 +20,13 @@ export default function RolesPage() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
 
-  // New Operator Form state
+  // New Operator Form state. No password is collected here: the backend
+  // generates a temporary password and emails it to the new operator,
+  // who must change it and enroll TOTP on first login.
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [role, setRole] = useState('support');
   const [creating, setCreating] = useState(false);
+  const [resendingId, setResendingId] = useState(null);
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
@@ -51,26 +53,57 @@ export default function RolesPage() {
 
   const handleCreateOperator = async (e) => {
     e.preventDefault();
-    if (!email.trim() || password.length < 8) {
-      showToast('Email and a password of at least 8 characters are required.', 'error');
+    if (!email.trim()) {
+      showToast('Operator email is required.', 'error');
       return;
     }
 
     setCreating(true);
     try {
-      await api('/api/operators', {
+      const res = await api('/api/operators', {
         method: 'POST',
-        body: JSON.stringify({ email: email.trim(), password, role }),
+        body: JSON.stringify({ email: email.trim(), role }),
       });
-      showToast(`Operator ${email} provisioned with role ${role}.`);
+      if (res.temporary_password_sent) {
+        showToast(`Operator ${email} provisioned. Temporary password emailed${res.temp_password_expires_at ? ` (expires ${new Date(res.temp_password_expires_at).toLocaleString()})` : ''} — they must change it and enroll TOTP on first login.`);
+      } else {
+        showToast(`Operator ${email} created, but the temporary-password email FAILED to send. Use "Resend Temp Password" once SMTP is fixed.`, 'error');
+      }
       setEmail('');
-      setPassword('');
       setRole('support');
       fetchOperators();
     } catch (err) {
       showToast(err.message || 'Failed to create operator', 'error');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const resendTempPassword = async (operator) => {
+    const ok = await confirm({
+      title: 'Resend Temporary Password',
+      message: `Generate a fresh temporary password for ${operator.email} and email it? Their current password will stop working, and they will again be required to change password + (re)confirm TOTP setup on next login if TOTP is not yet enabled.`,
+      confirmText: 'Resend Temp Password',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    setResendingId(operator.id);
+    try {
+      const res = await api(`/api/operators/${operator.id}/resend-temp-password`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      if (res.temporary_password_sent) {
+        showToast(`Fresh temporary password emailed to ${operator.email}.`);
+      } else {
+        showToast(`Temporary password reset for ${operator.email}, but the email FAILED to send. Check SMTP configuration.`, 'error');
+      }
+      fetchOperators();
+    } catch (err) {
+      showToast(err.message || 'Failed to resend temporary password', 'error');
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -127,7 +160,8 @@ export default function RolesPage() {
       <div className="card">
         <h3 className="card-title">Provision New Admin Operator</h3>
         <p className="card-desc">
-          Admin accounts are created strictly by internal invitation. Newly created operators receive individual JWT credentials.
+          Admin accounts are created strictly by internal invitation. A temporary password is emailed to the new
+          operator, who must change it and enroll two-factor authentication (TOTP) on first login before full access.
         </p>
 
         <form onSubmit={handleCreateOperator} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginTop: '1rem', alignItems: 'end' }}>
@@ -139,19 +173,6 @@ export default function RolesPage() {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="operator@limiance.com"
               required
-              style={{ width: '100%', padding: '10px 12px', background: 'var(--bg-surface-2)', border: '1px solid var(--border-light)', color: 'var(--text-primary)', borderRadius: '6px', boxSizing: 'border-box' }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-tertiary)', marginBottom: '6px' }}>Initial Password (min 8 chars)</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••••••"
-              required
-              minLength={8}
               style={{ width: '100%', padding: '10px 12px', background: 'var(--bg-surface-2)', border: '1px solid var(--border-light)', color: 'var(--text-primary)', borderRadius: '6px', boxSizing: 'border-box' }}
             />
           </div>
@@ -254,27 +275,60 @@ export default function RolesPage() {
                         >
                           {op.is_active ? 'Active' : 'Disabled'}
                         </span>
+                        {op.must_change_password && (
+                          <span style={{ display: 'block', color: 'var(--warning-text, #d97706)', fontSize: '11px', fontWeight: '600', marginTop: '2px' }}>
+                            Password change pending
+                          </span>
+                        )}
+                        {op.totp_required && (
+                          <span style={{ display: 'block', color: 'var(--warning-text, #d97706)', fontSize: '11px', fontWeight: '600', marginTop: '2px' }}>
+                            TOTP setup pending
+                          </span>
+                        )}
+                        {!op.totp_required && op.totp_enabled && (
+                          <span style={{ display: 'block', color: 'var(--success-text)', fontSize: '11px', fontWeight: '600', marginTop: '2px' }}>
+                            TOTP enabled
+                          </span>
+                        )}
                       </td>
                       <td style={{ padding: '12px', color: 'var(--text-tertiary)', fontSize: '12px' }}>
                         {op.created_at ? new Date(op.created_at).toLocaleDateString() : '—'}
                       </td>
                       <td style={{ padding: '12px' }}>
-                        <button
-                          onClick={() => toggleOperatorActive(op)}
-                          disabled={isCurrent}
-                          style={{
-                            padding: '4px 10px',
-                            borderRadius: '4px',
-                            fontSize: '12px',
-                            border: 'none',
-                            cursor: isCurrent ? 'not-allowed' : 'pointer',
-                            background: op.is_active ? 'var(--danger-solid)' : 'var(--success-solid)',
-                            color: '#fff',
-                            opacity: isCurrent ? 0.4 : 1,
-                          }}
-                        >
-                          {op.is_active ? 'Deactivate' : 'Activate'}
-                        </button>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-start' }}>
+                          <button
+                            onClick={() => toggleOperatorActive(op)}
+                            disabled={isCurrent}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '4px',
+                              fontSize: '12px',
+                              border: 'none',
+                              cursor: isCurrent ? 'not-allowed' : 'pointer',
+                              background: op.is_active ? 'var(--danger-solid)' : 'var(--success-solid)',
+                              color: '#fff',
+                              opacity: isCurrent ? 0.4 : 1,
+                            }}
+                          >
+                            {op.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                          <button
+                            onClick={() => resendTempPassword(op)}
+                            disabled={resendingId === op.id}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '4px',
+                              fontSize: '12px',
+                              border: '1px solid var(--border-light)',
+                              cursor: resendingId === op.id ? 'not-allowed' : 'pointer',
+                              background: 'var(--bg-surface-2)',
+                              color: 'var(--text-primary)',
+                              opacity: resendingId === op.id ? 0.5 : 1,
+                            }}
+                          >
+                            {resendingId === op.id ? 'Sending…' : 'Resend Temp Password'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

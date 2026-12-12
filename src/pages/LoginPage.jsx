@@ -7,6 +7,8 @@ import './LoginPage.css';
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [totpRequired, setTotpRequired] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -20,10 +22,19 @@ export default function LoginPage() {
     setError('');
     setIsLoading(true);
     try {
-      await login(email, password);
-      navigate(location.state?.from || '/');
+      const res = await login(email, password, totpRequired ? totpCode.trim() : undefined);
+      if (res?.must_change_password || res?.totp_required) {
+        navigate('/setup-security');
+      } else {
+        navigate(location.state?.from || '/');
+      }
     } catch (err) {
-      setError(err.message || 'Authentication failed. Please verify your operator credentials.');
+      if (err.data?.totp_required) {
+        setTotpRequired(true);
+        setError('Two-factor authentication is enabled for this account — enter the 6-digit code from your authenticator app.');
+      } else {
+        setError(err.message || 'Authentication failed. Please verify your operator credentials.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -77,11 +88,29 @@ export default function LoginPage() {
               autoComplete="current-password"
             />
           </div>
-          <button type="submit" className="login-btn" disabled={isLoading}>
+          {totpRequired && (
+            <div className="form-group">
+              <label>TWO-FACTOR CODE</label>
+              <input
+                type="text"
+                value={totpCode}
+                onChange={e => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+                placeholder="6-digit code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+              />
+            </div>
+          )}
+
+          <button type="submit" className="login-btn" disabled={isLoading || (totpRequired && totpCode.length !== 6)}>
             {isLoading ? (
               <>
                 <span>Authenticating...</span>
               </>
+            ) : totpRequired ? (
+              'Verify & Sign In'
             ) : (
               'Sign In to Dashboard'
             )}
