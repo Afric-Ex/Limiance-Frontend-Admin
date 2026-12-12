@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -20,6 +21,38 @@ export default function SecuritySetupPage() {
 
   const [totpSecret, setTotpSecret] = useState('');
   const [totpUrl, setTotpUrl] = useState('');
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
+  const totpLinkRef = useRef(null);
+
+  // Render the otpauth:// URL as a scannable QR code for authenticator apps.
+  useEffect(() => {
+    setLinkCopied(false);
+    if (!totpUrl) {
+      setQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(totpUrl, { width: 260, margin: 2 })
+      .then((url) => { if (!cancelled) setQrDataUrl(url); })
+      .catch(() => { if (!cancelled) setQrDataUrl(''); });
+    return () => { cancelled = true; };
+  }, [totpUrl]);
+
+  const handleCopyTotpLink = async () => {
+    try {
+      await navigator.clipboard.writeText(totpUrl);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // Clipboard API unavailable (permissions/insecure context): select
+      // the text so the user can copy it manually.
+      if (totpLinkRef.current) {
+        totpLinkRef.current.focus();
+        totpLinkRef.current.select();
+      }
+    }
+  };
   const [totpCode, setTotpCode] = useState('');
   const [totpBusy, setTotpBusy] = useState(false);
   const [totpError, setTotpError] = useState('');
@@ -176,8 +209,33 @@ export default function SecuritySetupPage() {
                 </div>
                 {totpUrl && (
                   <div>
-                    <label style={labelStyle}>Or open this otpauth link on a phone with an authenticator app</label>
-                    <a href={totpUrl} style={{ color: 'var(--accent-blue)', fontSize: '13px', wordBreak: 'break-all' }}>{totpUrl}</a>
+                    <label style={labelStyle}>Scan with your authenticator app</label>
+                    {qrDataUrl && (
+                      <div style={{ background: '#fff', padding: '12px', borderRadius: '8px', display: 'inline-block', lineHeight: 0 }}>
+                        <img src={qrDataUrl} alt="TOTP QR code" width={220} height={220} />
+                      </div>
+                    )}
+                    <label style={{ ...labelStyle, marginTop: '14px' }}>Or copy this setup link</label>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        ref={totpLinkRef}
+                        value={totpUrl}
+                        readOnly
+                        onFocus={(e) => e.target.select()}
+                        style={{ ...inputStyle, fontFamily: 'monospace', fontSize: '12px' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCopyTotpLink}
+                        style={{
+                          padding: '10px 14px', borderRadius: '6px', fontWeight: '600', cursor: 'pointer',
+                          border: '1px solid var(--border-light)', background: 'var(--bg-surface-2)',
+                          color: 'var(--text-primary)', whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {linkCopied ? 'Copied ✓' : 'Copy link'}
+                      </button>
+                    </div>
                   </div>
                 )}
                 <div>
