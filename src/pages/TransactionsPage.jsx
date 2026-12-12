@@ -20,6 +20,18 @@ import { getBlockchainNetwork } from '../utils/chain';
 import { ShimmerTableRows } from '../components/Shimmer';
 import CopyButton from '../components/CopyButton';
 
+// Wallet transaction types surfaced by the admin ledger (backend unions
+// user_related_db wallet history with platform-DB futures_trade rows).
+const TYPE_FILTERS = [
+  { value: 'ALL', label: 'All Types' },
+  { value: 'deposit', label: 'Deposit' },
+  { value: 'withdrawal', label: 'Withdrawal' },
+  { value: 'conversion', label: 'Conversion' },
+  { value: 'p2p_trade', label: 'P2P Trade' },
+  { value: 'internal_transfer', label: 'Internal Transfer' },
+  { value: 'futures_trade', label: 'Futures Trade' },
+];
+
 export default function TransactionsPage() {
   const navigate = useNavigate();
   const [transactions, setTransactions] = useState([]);
@@ -217,27 +229,26 @@ export default function TransactionsPage() {
             />
           </div>
 
-          <div style={{ display: 'flex', gap: '6px' }}>
-            {['ALL', 'deposit', 'withdrawal'].map((t) => (
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {TYPE_FILTERS.map((t) => (
               <button
-                key={t}
+                key={t.value}
                 onClick={() => {
-                  setTypeFilter(t);
+                  setTypeFilter(t.value);
                   setCurrentPage(1);
                 }}
                 style={{
                   padding: '6px 14px',
                   borderRadius: '6px',
-                  background: typeFilter === t ? 'var(--primary-solid)' : 'var(--overlay-2)',
+                  background: typeFilter === t.value ? 'var(--primary-solid)' : 'var(--overlay-2)',
                   border: 'none',
-                  color: typeFilter === t ? '#fff' : 'var(--text-secondary)',
+                  color: typeFilter === t.value ? '#fff' : 'var(--text-secondary)',
                   fontWeight: 600,
                   fontSize: '12px',
-                  textTransform: 'capitalize',
                   cursor: 'pointer',
                 }}
               >
-                {t === 'ALL' ? 'All Types' : t}
+                {t.label}
               </button>
             ))}
           </div>
@@ -305,7 +316,14 @@ export default function TransactionsPage() {
             ) : (
               transactions.map((tx) => {
                 const badge = getStatusBadge(tx.status);
-                const isDeposit = (tx.type || '').toLowerCase() === 'deposit';
+                const txType = (tx.type || '').toLowerCase();
+                const isCredit = txType === 'deposit' || txType === 'deposit_fiat';
+                const isDebit = txType === 'withdrawal';
+                const typeBadgeStyle = isCredit
+                  ? { background: 'rgba(16, 185, 129, 0.12)', color: 'var(--success-text)', border: '1px solid var(--success-border)' }
+                  : isDebit
+                    ? { background: 'rgba(239, 68, 68, 0.12)', color: 'var(--danger-text)', border: '1px solid var(--danger-border)' }
+                    : { background: 'rgba(99, 102, 241, 0.12)', color: 'var(--info-text)', border: '1px solid var(--border-medium)' };
                 const userId = tx.user_id || tx.from_user_id || tx.to_user_id || 'N/A';
                 const net = getBlockchainNetwork(tx, tx.address || tx.to_address || tx.toAddress || tx.wallet_id);
                 const assetSymbol = tx.asset || tx.currency || tx.symbol || net.symbol || 'TOKEN';
@@ -323,12 +341,10 @@ export default function TransactionsPage() {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '4px',
-                            background: isDeposit ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                            color: isDeposit ? 'var(--success-text)' : 'var(--danger-text)',
-                            border: `1px solid ${isDeposit ? 'var(--success-border)' : 'var(--danger-border)'}`,
+                            ...typeBadgeStyle,
                           }}
                         >
-                          {isDeposit ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />}
+                          {isCredit ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />}
                           {(tx.type || 'TXN').toUpperCase()}
                         </span>
                         <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
