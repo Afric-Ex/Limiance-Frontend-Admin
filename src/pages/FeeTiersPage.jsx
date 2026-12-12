@@ -47,6 +47,8 @@ export default function FeeTiersPage() {
     name: 'Withdrawal',
     percentage: '0.001',
     fixed_amount: '0',
+    buyer_percentage: '0',
+    seller_percentage: '0',
   });
 
   const [kycForm, setKycForm] = useState({
@@ -154,6 +156,8 @@ export default function FeeTiersPage() {
           body: {
             percentage: feeForm.percentage,
             fixed_amount: feeForm.fixed_amount,
+            buyer_percentage: feeForm.buyer_percentage,
+            seller_percentage: feeForm.seller_percentage,
           },
         });
         showToast(`Updated fee ${editingItem.name}`);
@@ -551,6 +555,16 @@ export default function FeeTiersPage() {
                     </td>
                     <td style={{ padding: '14px 18px', color: 'var(--info-text)', fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
                       {(Number(fee.percentage) * 100).toFixed(4)}% ({fee.percentage})
+                      {fee.name === 'P2P' && (
+                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                          buyer {fee.buyer_percentage ?? 0}% · seller {fee.seller_percentage ?? 0}%
+                        </div>
+                      )}
+                      {fee.name === 'Conversion' && (
+                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                          = {(Number(fee.percentage) * 10000).toFixed(2)} bps spread
+                        </div>
+                      )}
                     </td>
                     <td style={{ padding: '14px 18px', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
                       {fee.fixed_amount}
@@ -564,6 +578,8 @@ export default function FeeTiersPage() {
                               name: fee.name,
                               percentage: fee.percentage,
                               fixed_amount: fee.fixed_amount,
+                              buyer_percentage: String(fee.buyer_percentage ?? '0'),
+                              seller_percentage: String(fee.seller_percentage ?? '0'),
                             });
                             setFeeModalOpen(true);
                           }}
@@ -904,6 +920,36 @@ export default function FeeTiersPage() {
                   style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
                 />
               </div>
+              {(editingItem ? editingItem.name : feeForm.name === '__custom__' ? customFeeName : feeForm.name) === 'Conversion' && (
+                <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', margin: '-6px 0 14px' }}>
+                  Enforced as conversion spread = {(Number(feeForm.percentage || 0) * 10000).toFixed(2)} bps (default 15 bps), recorded as the conversion fee.
+                </div>
+              )}
+              {(editingItem ? editingItem.name : feeForm.name === '__custom__' ? customFeeName : feeForm.name) === 'P2P' && (
+                <>
+                  <div style={{ marginBottom: '14px' }}>
+                    <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Buyer Fee % (e.g. 0.5 = 0.5%)</label>
+                    <input
+                      type="text"
+                      value={feeForm.buyer_percentage}
+                      onChange={(e) => setFeeForm({ ...feeForm, buyer_percentage: e.target.value })}
+                      style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                    />
+                  </div>
+                  <div style={{ marginBottom: '14px' }}>
+                    <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Seller Fee % (e.g. 0.5 = 0.5%)</label>
+                    <input
+                      type="text"
+                      value={feeForm.seller_percentage}
+                      onChange={(e) => setFeeForm({ ...feeForm, seller_percentage: e.target.value })}
+                      style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
+                    />
+                    <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '6px' }}>
+                      Both fees are deducted from the traded amount at release and credited to the fee collection account. Leave 0 for no fee.
+                    </div>
+                  </div>
+                </>
+              )}
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Fixed Flat Amount</label>
                 <input
