@@ -570,7 +570,7 @@ export default function FeeTiersPage() {
                       {fee.name === 'P2P' ? (
                         <>buyer {fee.buyer_percentage ?? 0}% · seller {fee.seller_percentage ?? 0}%</>
                       ) : fee.name === 'Conversion' ? (
-                        <>{(Number(fee.percentage) * 10000).toFixed(2)} bps spread</>
+                        <>{(Number(fee.percentage) * 100).toFixed(4)}% spread</>
                       ) : (
                         <>{(Number(fee.percentage) * 100).toFixed(4)}% ({fee.percentage})</>
                       )}
@@ -933,19 +933,19 @@ export default function FeeTiersPage() {
               )}
               {isConversionFee && (
                 <div style={{ marginBottom: '14px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Conversion Spread (bps, e.g. 15 = 0.15%)</label>
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Conversion Spread % (e.g. 0.15 = 0.15%)</label>
                   <input
                     type="text"
                     required
-                    value={feeForm.percentage === '' || feeForm.percentage == null ? '' : String(Math.round(Number(feeForm.percentage) * 1000000) / 100)}
+                    value={feeForm.percentage === '' || feeForm.percentage == null ? '' : Number.isNaN(Number(feeForm.percentage)) ? feeForm.percentage : String(Math.round(Number(feeForm.percentage) * 100 * 1000000) / 1000000)}
                     onChange={(e) => {
-                      const bps = e.target.value.trim();
-                      setFeeForm({ ...feeForm, percentage: bps === '' ? '' : String(Number(bps) / 10000) });
+                      const pct = e.target.value.trim();
+                      setFeeForm({ ...feeForm, percentage: pct === '' ? '' : Number.isNaN(Number(pct)) ? pct : String(Number(pct) / 100) });
                     }}
                     style={{ width: '100%', padding: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: '8px', color: 'var(--text-primary)', outline: 'none' }}
                   />
                   <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '6px' }}>
-                    Withheld from the converted amount at execution and recorded as the conversion fee. Default 15 bps.
+                    Withheld from the converted amount at execution and recorded as the conversion fee. Default 0.15%.
                   </div>
                 </div>
               )}
