@@ -168,6 +168,14 @@ export default function AuditPage() {
                       <span className="al-resource-id" style={{ fontFamily: 'monospace' }}>
                         {event.target_id || '—'}
                       </span>
+                      {event.ip_address && (
+                        <>
+                          <span className="al-sep">·</span>
+                          <span className="al-ip" style={{ fontFamily: 'monospace', opacity: 0.85 }}>
+                            IP: {event.ip_address}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -203,6 +211,9 @@ export default function AuditPage() {
                     </span>
                     <span>
                       <strong>Target ID:</strong> {event.target_id}
+                    </span>
+                    <span>
+                      <strong>IP Address:</strong> {event.ip_address || '—'}
                     </span>
                   </div>
                 </div>

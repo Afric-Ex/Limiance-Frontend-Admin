@@ -71,7 +71,7 @@ function App() {
               <Route
                 path="treasury"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <TreasuryPage />
                   </ProtectedRoute>
                 }
@@ -79,7 +79,7 @@ function App() {
               <Route
                 path="transactions"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <TransactionsPage />
                   </ProtectedRoute>
                 }
@@ -87,7 +87,7 @@ function App() {
               <Route
                 path="transactions/:id"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <TransactionDetailPage />
                   </ProtectedRoute>
                 }
@@ -95,7 +95,7 @@ function App() {
               <Route
                 path="onchain-transactions"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <TransactionsPage />
                   </ProtectedRoute>
                 }
@@ -103,7 +103,7 @@ function App() {
               <Route
                 path="kyc-queue"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'kyc_admin', 'read_only', 'superadmin']}>
                     <KycQueuePage />
                   </ProtectedRoute>
                 }
@@ -111,7 +111,7 @@ function App() {
               <Route
                 path="kyc-queue/:id"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'kyc_admin', 'read_only', 'superadmin']}>
                     <KycDetailPage />
                   </ProtectedRoute>
                 }
@@ -119,7 +119,7 @@ function App() {
               <Route
                 path="withdrawals-queue"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <WithdrawalsQueuePage />
                   </ProtectedRoute>
                 }
@@ -127,7 +127,7 @@ function App() {
               <Route
                 path="withdrawals-queue/:id"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <WithdrawalDetailPage />
                   </ProtectedRoute>
                 }
@@ -135,7 +135,7 @@ function App() {
               <Route
                 path="deposits-queue"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <DepositsQueuePage />
                   </ProtectedRoute>
                 }
@@ -143,7 +143,7 @@ function App() {
               <Route
                 path="deposits-queue/:id"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <DepositDetailPage />
                   </ProtectedRoute>
                 }
@@ -151,7 +151,7 @@ function App() {
               <Route
                 path="wallets"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <WalletsPage />
                   </ProtectedRoute>
                 }
@@ -159,7 +159,7 @@ function App() {
               <Route
                 path="support-tickets"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'risk', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'risk', 'read_only', 'superadmin']}>
                     <SupportTicketsPage />
                   </ProtectedRoute>
                 }
@@ -167,7 +167,7 @@ function App() {
               <Route
                 path="support-tickets/:id"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'risk', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'risk', 'read_only', 'superadmin']}>
                     <SupportTicketDetailPage />
                   </ProtectedRoute>
                 }
@@ -175,7 +175,7 @@ function App() {
               <Route
                 path="p2p-disputes"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'risk', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'risk', 'read_only', 'superadmin']}>
                     <P2PDisputesPage />
                   </ProtectedRoute>
                 }
@@ -185,7 +185,7 @@ function App() {
               <Route
                 path="users"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'kyc_admin', 'read_only', 'superadmin']}>
                     <UsersPage />
                   </ProtectedRoute>
                 }
@@ -193,7 +193,7 @@ function App() {
               <Route
                 path="users/:id"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'kyc_admin', 'read_only', 'superadmin']}>
                     <UserDetailPage />
                   </ProtectedRoute>
                 }
@@ -203,7 +203,7 @@ function App() {
               <Route
                 path="markets/overview"
                 element={
-                  <ProtectedRoute requiredRoles={['config_admin', 'support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['config_admin', 'support', 'finance_admin', 'read_only', 'superadmin']}>
                     <MarketOverviewPage />
                   </ProtectedRoute>
                 }
@@ -211,7 +211,7 @@ function App() {
               <Route
                 path="markets/orderbook"
                 element={
-                  <ProtectedRoute requiredRoles={['config_admin', 'support', 'risk', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['config_admin', 'support', 'finance_admin', 'risk', 'read_only', 'superadmin']}>
                     <OrderbookPage />
                   </ProtectedRoute>
                 }
@@ -265,7 +265,7 @@ function App() {
               <Route
                 path="fee-tiers"
                 element={
-                  <ProtectedRoute requiredRoles={['config_admin', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['config_admin', 'finance_admin', 'read_only', 'superadmin']}>
                     <FeeTiersPage />
                   </ProtectedRoute>
                 }
@@ -273,7 +273,7 @@ function App() {
               <Route
                 path="withdrawal-rules"
                 element={
-                  <ProtectedRoute requiredRoles={['config_admin', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['config_admin', 'finance_admin', 'read_only', 'superadmin']}>
                     <WithdrawalRulesPage />
                   </ProtectedRoute>
                 }
@@ -309,7 +309,7 @@ function App() {
               <Route
                 path="orders"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <OrdersPage />
                   </ProtectedRoute>
                 }
@@ -317,7 +317,7 @@ function App() {
               <Route
                 path="reports"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'read_only', 'superadmin']}>
                     <ReportsPage />
                   </ProtectedRoute>
                 }
@@ -345,7 +345,7 @@ function App() {
               <Route
                 path="audit"
                 element={
-                  <ProtectedRoute requiredRoles={['support', 'superadmin']}>
+                  <ProtectedRoute requiredRoles={['support', 'finance_admin', 'kyc_admin', 'read_only', 'superadmin']}>
                     <AuditPage />
                   </ProtectedRoute>
                 }

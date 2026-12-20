@@ -104,14 +104,14 @@ export default function AdminLayout() {
           </NavLink>
 
           {/* 2. USERS (360 Console) */}
-          {(hasRole('support') || hasRole('superadmin')) && (
+          {(hasRole('support') || hasRole('finance_admin') || hasRole('kyc_admin') || hasRole('read_only') || hasRole('superadmin')) && (
             <NavLink to="/users" className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}>
               <Users size={18} /> User Accounts
             </NavLink>
           )}
 
           {/* 3. MARKETS (Dropdown) */}
-          {(hasRole('config_admin') || hasRole('support') || hasRole('superadmin')) && (
+          {(hasRole('config_admin') || hasRole('support') || hasRole('finance_admin') || hasRole('read_only') || hasRole('superadmin')) && (
             <div className="nav-group">
               <button
                 type="button"
@@ -154,7 +154,7 @@ export default function AdminLayout() {
           )}
 
           {/* 4. TRANSACTIONS & TREASURY (Dropdown) */}
-          {(hasRole('support') || hasRole('superadmin')) && (
+          {(hasRole('support') || hasRole('finance_admin') || hasRole('read_only') || hasRole('superadmin')) && (
             <div className="nav-group">
               <button
                 type="button"
@@ -192,7 +192,7 @@ export default function AdminLayout() {
           )}
 
           {/* 5. FINANCIAL RULES (Dropdown) */}
-          {(hasRole('config_admin') || hasRole('superadmin') || hasRole('support')) && (
+          {(hasRole('config_admin') || hasRole('finance_admin') || hasRole('read_only') || hasRole('superadmin') || hasRole('support')) && (
             <div className="nav-group">
               <button
                 type="button"
@@ -209,12 +209,12 @@ export default function AdminLayout() {
                   <NavLink to="/earn" className={({ isActive }) => (isActive ? 'nav-sub-item active' : 'nav-sub-item')}>
                     Earn & Staking
                   </NavLink>
-                  {(hasRole('config_admin') || hasRole('superadmin')) && (
+                  {(hasRole('config_admin') || hasRole('finance_admin') || hasRole('read_only') || hasRole('superadmin')) && (
                     <NavLink to="/fee-tiers" className={({ isActive }) => (isActive ? 'nav-sub-item active' : 'nav-sub-item')}>
                       Fee Tiers & Limits
                     </NavLink>
                   )}
-                  {(hasRole('config_admin') || hasRole('superadmin')) && (
+                  {(hasRole('config_admin') || hasRole('finance_admin') || hasRole('read_only') || hasRole('superadmin')) && (
                     <NavLink to="/withdrawal-rules" className={({ isActive }) => (isActive ? 'nav-sub-item active' : 'nav-sub-item')}>
                       Withdrawal Rules
                     </NavLink>
@@ -254,7 +254,7 @@ export default function AdminLayout() {
           )}
 
           {/* 7. ANALYTICS & REPORTS (Dropdown) */}
-          {(hasRole('support') || hasRole('superadmin')) && (
+          {(hasRole('support') || hasRole('finance_admin') || hasRole('read_only') || hasRole('superadmin')) && (
             <div className="nav-group">
               <button
                 type="button"
@@ -280,7 +280,7 @@ export default function AdminLayout() {
           )}
 
           {/* 8. COMPLIANCE & SUPPORT (Dropdown) */}
-          {(hasRole('support') || hasRole('risk') || hasRole('superadmin')) && (
+          {(hasRole('support') || hasRole('kyc_admin') || hasRole('risk') || hasRole('read_only') || hasRole('superadmin')) && (
             <div className="nav-group">
               <button
                 type="button"
@@ -309,7 +309,7 @@ export default function AdminLayout() {
           )}
 
           {/* 9. STAFF ADMINISTRATION (Dropdown) */}
-          {(hasRole('superadmin') || hasRole('support')) && (
+          {(hasRole('superadmin') || hasRole('support') || hasRole('finance_admin') || hasRole('kyc_admin') || hasRole('read_only')) && (
             <div className="nav-group">
               <button
                 type="button"

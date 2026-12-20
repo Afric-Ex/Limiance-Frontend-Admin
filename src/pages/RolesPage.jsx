@@ -8,8 +8,11 @@ import { ShimmerTableRows } from '../components/Shimmer';
 const OPERATOR_ROLES = [
   { id: 'superadmin', name: 'Superadmin', desc: 'Full uncontrolled access to all operations, emergency controls, config, and staff management' },
   { id: 'config_admin', name: 'Config Admin', desc: 'Manage trading fees, RPCs, tokens, trading pairs, and chain parameters' },
-  { id: 'support', name: 'Support & Ops', desc: 'Manage KYC queues, withdrawals dual-control, deposits ledger, users, and tickets' },
+  { id: 'finance_admin', name: 'Finance Admin', desc: 'Manage treasury views, withdrawals, deposits, fee tiers, and financial/revenue reports' },
+  { id: 'kyc_admin', name: 'KYC Admin', desc: 'Review, approve, reject, and manage KYC/AML queues, limits, and user verification' },
+  { id: 'support', name: 'Support Admin', desc: 'Manage support tickets, P2P disputes, user account controls, and operations queues' },
   { id: 'risk', name: 'Risk & Emergency', desc: 'Operate global circuit breakers, kill-switches, market halts, and symbol halts' },
+  { id: 'read_only', name: 'Read-Only Admin', desc: 'View-only access across dashboards, wallets, KYC, orders, reports, and audit logs' },
 ];
 
 export default function RolesPage() {
