@@ -168,7 +168,32 @@ export default function LaunchpadPage() {
     }
   };
 
-  useEffect(() => { fetchProjects(); }, []);
+  useEffect(() => {
+    fetchProjects();
+    api('/api/rpcs')
+      .then((res) => {
+        const list = Array.isArray(res) ? res : res?.rpcs || res?.data || [];
+        const evmChains = list.filter((r) => (r.kind === 'evm' || !r.kind) && Number(r.chainId || r.chain_id) > 0);
+        if (evmChains.length === 0) return;
+        setChains((prev) => {
+          const map = new Map(prev.map((c) => [c.chainId, { ...c }]));
+          for (const r of evmChains) {
+            const cid = Number(r.chainId || r.chain_id);
+            const existing = map.get(cid);
+            const label = r.canonicalName || r.canonical_name || r.name || `Chain ${cid}`;
+            map.set(cid, {
+              chainId: cid,
+              name: existing?.name || label,
+              factoryAddress: existing?.factoryAddress || '',
+            });
+          }
+          return Array.from(map.values());
+        });
+      })
+      .catch(() => {
+        // fallback to default + localStorage chains
+      });
+  }, []);
 
   const openCreate = () => { setForm(EMPTY_FORM); setShowForm(true); };
   const openEdit = (p) => {
