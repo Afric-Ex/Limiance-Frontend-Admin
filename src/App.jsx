@@ -1,5 +1,8 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { WagmiProvider } from 'wagmi';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { wagmiConfig, queryClient } from './lib/web3';
 import { AuthProvider } from './context/AuthContext';
 import { ConfirmProvider } from './context/ConfirmContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -44,10 +47,12 @@ import LaunchpadPage from './pages/LaunchpadPage';
 
 function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <ConfirmProvider>
-          <Router>
+    <WagmiProvider config={wagmiConfig}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <AuthProvider>
+            <ConfirmProvider>
+              <Router>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route
@@ -376,6 +381,8 @@ function App() {
       </ConfirmProvider>
     </AuthProvider>
     </ThemeProvider>
+      </QueryClientProvider>
+    </WagmiProvider>
   );
 }
 

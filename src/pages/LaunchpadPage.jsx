@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi';
+import { isAddress, keccak256, parseEventLogs, parseUnits, stringToHex, zeroAddress } from 'viem';
 import { api } from '../api/client';
 import { ShimmerTableRows } from '../components/Shimmer';
+import { DEFAULT_FACTORY_ADDRESS, LAUNCHPAD_FACTORY_ABI } from '../lib/web3';
 import { Plus, Pencil, Trash2, RefreshCw, Rocket, Users, BarChart3, X } from 'lucide-react';
 
 const EMPTY_FORM = {
@@ -28,6 +31,7 @@ const EMPTY_FORM = {
   staking_contract: '',
   sale_type: 'PUBLIC',
   allocation_mode: 'FCFS',
+  settlement_mode: 'CEX',
   start_time: '',
   end_time: '',
   soft_cap: '0',
@@ -51,6 +55,7 @@ const EMPTY_FORM = {
 
 const SALE_TYPES = ['PUBLIC', 'PRIVATE', 'WHITELIST', 'LOTTERY', 'STAKING'];
 const ALLOCATION_MODES = ['FCFS', 'PRO_RATA'];
+const SETTLEMENT_MODES = ['CEX', 'ONCHAIN'];
 const STATUSES = ['DRAFT', 'UPCOMING', 'ACTIVE', 'ENDED', 'SUCCESS', 'FAILED', 'CANCELLED'];
 
 const toLocalInput = (value) => {
@@ -91,6 +96,13 @@ export default function LaunchpadPage() {
   const [wlUsers, setWlUsers] = useState('');
   const [wlTier, setWlTier] = useState('default');
   const [wlMax, setWlMax] = useState('0');
+  const [factoryAddress, setFactoryAddress] = useState(DEFAULT_FACTORY_ADDRESS);
+  const [deployingOnChain, setDeployingOnChain] = useState(false);
+
+  const { isConnected, chainId: walletChainId } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
+  const { writeContractAsync } = useWriteContract();
+  const publicClient = usePublicClient({ chainId: Number(form.chain_id) || 5042002 });
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
@@ -125,6 +137,104 @@ export default function LaunchpadPage() {
   };
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+
+  const deployOnChain = async () => {
+    if (!isConnected) {
+      showToast('Connect an admin wallet via AppKit first', 'error');
+      return;
+    }
+    if (!isAddress(factoryAddress)) {
+      showToast('Enter a valid LaunchpadFactory contract address', 'error');
+      return;
+    }
+    if (!isAddress(form.sale_token_address) || !isAddress(form.treasury_address)) {
+      showToast('Valid EVM sale token address and treasury address are required', 'error');
+      return;
+    }
+    if (!form.slug.trim()) {
+      showToast('Slug is required to derive the on-chain project ID', 'error');
+      return;
+    }
+    const targetChainId = Number(form.chain_id) || 5042002;
+    setDeployingOnChain(true);
+    try {
+      if (walletChainId !== targetChainId) {
+        await switchChainAsync({ chainId: targetChainId });
+      }
+      const idBytes32 = keccak256(stringToHex(form.slug.trim()));
+      const nowSec = Math.floor(Date.now() / 1000);
+      const startSec = form.start_time ? Math.floor(new Date(form.start_time).getTime() / 1000) : nowSec + 300;
+      const endSec = form.end_time ? Math.floor(new Date(form.end_time).getTime() / 1000) : startSec + 7 * 86400;
+      const saleTypeIdx = Math.max(0, SALE_TYPES.indexOf(form.sale_type));
+      const allocIdx = form.allocation_mode === 'PRO_RATA' ? 1 : 0;
+
+      const hash = await writeContractAsync({
+        address: factoryAddress,
+        abi: LAUNCHPAD_FACTORY_ABI,
+        functionName: 'createProject',
+        chainId: targetChainId,
+        args: [
+          idBytes32,
+          {
+            saleToken: form.sale_token_address,
+            treasury: form.treasury_address,
+            stakingAllocation: isAddress(form.staking_contract) ? form.staking_contract : zeroAddress,
+            startTime: BigInt(startSec),
+            endTime: BigInt(endSec),
+            softCap: parseUnits(String(form.soft_cap || '0'), 18),
+            hardCap: parseUnits(String(form.hard_cap || '0'), 18),
+            perUserCap: parseUnits(String(form.per_user_cap || '0'), 18),
+            minContribution: parseUnits(String(form.min_contribution || '0'), 18),
+            saleType: saleTypeIdx,
+            allocationMode: allocIdx,
+            maxOversubscriptionBps: 0n,
+            tgeBps: Number(form.tge_bps || 0),
+            vestingCliff: BigInt(Number(form.vesting_cliff_days || 0) * 86400),
+            vestingDuration: BigInt(Number(form.vesting_duration_days || 0) * 86400),
+            refundPeriod: BigInt(Number(form.refund_period_days || 30) * 86400),
+            claimGrace: BigInt(Number(form.claim_grace_days || 365) * 86400),
+          },
+        ],
+      });
+
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      const created = parseEventLogs({
+        abi: LAUNCHPAD_FACTORY_ABI,
+        logs: receipt.logs,
+        eventName: 'ProjectCreated',
+      });
+      const args = created?.[0]?.args;
+      if (args) {
+        setForm((f) => ({
+          ...f,
+          chain_id: targetChainId,
+          settlement_mode: 'ONCHAIN',
+          sale_contract: args.sale,
+          claim_contract: args.claim,
+          escrow_contract: args.escrow,
+          vesting_contract: args.vesting,
+        }));
+      }
+
+      for (const asset of form.payment_assets || []) {
+        if (isAddress(asset.address) && asset.rate && BigInt(asset.rate) > 0n) {
+          const assetHash = await writeContractAsync({
+            address: factoryAddress,
+            abi: LAUNCHPAD_FACTORY_ABI,
+            functionName: 'setPaymentAsset',
+            chainId: targetChainId,
+            args: [idBytes32, asset.address, BigInt(asset.rate)],
+          });
+          await publicClient.waitForTransactionReceipt({ hash: assetHash });
+        }
+      }
+      showToast('On-chain contracts deployed and auto-filled');
+    } catch (err) {
+      showToast(err?.shortMessage || err?.message || 'On-chain deployment failed', 'error');
+    } finally {
+      setDeployingOnChain(false);
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -254,7 +364,8 @@ export default function LaunchpadPage() {
             Create and manage token sales, whitelists and reports.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <appkit-button />
           <button onClick={fetchProjects} disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '0.5rem 0.9rem', borderRadius: '8px', cursor: 'pointer' }}>
             <RefreshCw size={15} /> Refresh
           </button>
@@ -271,6 +382,29 @@ export default function LaunchpadPage() {
             <button type="button" onClick={() => setShowForm(false)} style={{ cursor: 'pointer' }}><X size={16} /></button>
           </div>
 
+          {form.settlement_mode === 'ONCHAIN' && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.75rem', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color, rgba(255,255,255,0.1))', background: 'rgba(59,130,246,0.06)' }}>
+              <div style={{ flex: '1 1 280px' }}>
+                <Field label="LaunchpadFactory contract (Arc Testnet / EVM)">
+                  <input
+                    style={inputStyle}
+                    placeholder="0x..."
+                    value={factoryAddress}
+                    onChange={(e) => setFactoryAddress(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <button
+                type="button"
+                onClick={deployOnChain}
+                disabled={deployingOnChain}
+                style={{ padding: '0.55rem 1rem', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}
+              >
+                {deployingOnChain ? 'Deploying on-chain...' : 'Deploy On-Chain via Factory'}
+              </button>
+            </div>
+          )}
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.75rem' }}>
             <Field label="Name"><input style={inputStyle} value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
             <Field label="Slug"><input style={inputStyle} value={form.slug} onChange={(e) => set('slug', e.target.value)} /></Field>
@@ -283,6 +417,22 @@ export default function LaunchpadPage() {
             <Field label="Escrow contract"><input style={inputStyle} value={form.escrow_contract} onChange={(e) => set('escrow_contract', e.target.value)} /></Field>
             <Field label="Vesting contract"><input style={inputStyle} value={form.vesting_contract} onChange={(e) => set('vesting_contract', e.target.value)} /></Field>
             <Field label="Staking allocation contract"><input style={inputStyle} value={form.staking_contract} onChange={(e) => set('staking_contract', e.target.value)} /></Field>
+            <Field label="Settlement mode">
+              <select
+                style={inputStyle}
+                value={form.settlement_mode || 'CEX'}
+                onChange={(e) => {
+                  const mode = e.target.value;
+                  setForm((f) => ({
+                    ...f,
+                    settlement_mode: mode,
+                    chain_id: mode === 'ONCHAIN' && !f.chain_id ? 5042002 : f.chain_id,
+                  }));
+                }}
+              >
+                {SETTLEMENT_MODES.map((v) => <option key={v}>{v}</option>)}
+              </select>
+            </Field>
             <Field label="Sale type">
               <select style={inputStyle} value={form.sale_type} onChange={(e) => set('sale_type', e.target.value)}>
                 {SALE_TYPES.map((v) => <option key={v}>{v}</option>)}
