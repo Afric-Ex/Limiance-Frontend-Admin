@@ -40,6 +40,7 @@ import TreasuryPage from './pages/TreasuryPage';
 import PricesPage from './pages/Prices';
 import PendingApprovalsPage from './pages/PendingApprovalsPage';
 import EarnPage from './pages/EarnPage';
+import LaunchpadPage from './pages/LaunchpadPage';
 
 function App() {
   return (
@@ -162,6 +163,14 @@ function App() {
                 element={
                   <ProtectedRoute requiredRoles={['support', 'risk', 'read_only', 'superadmin']}>
                     <SupportTicketsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="launchpad"
+                element={
+                  <ProtectedRoute requiredRoles={['config_admin', 'support', 'finance_admin', 'read_only', 'superadmin']}>
+                    <LaunchpadPage />
                   </ProtectedRoute>
                 }
               />

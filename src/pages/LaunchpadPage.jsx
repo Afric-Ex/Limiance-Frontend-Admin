@@ -1,0 +1,491 @@
+import React, { useState, useEffect } from 'react';
+import { api } from '../api/client';
+import { ShimmerTableRows } from '../components/Shimmer';
+import { Plus, Pencil, Trash2, RefreshCw, Rocket, Users, BarChart3, X } from 'lucide-react';
+
+const EMPTY_FORM = {
+  id: '',
+  name: '',
+  slug: '',
+  symbol: '',
+  summary: '',
+  description: '',
+  whitepaper_url: '',
+  logo_url: '',
+  banner_url: '',
+  website_url: '',
+  twitter_url: '',
+  telegram_url: '',
+  team_json: '',
+  tokenomics_json: '',
+  chain_id: 0,
+  sale_token_address: '',
+  treasury_address: '',
+  sale_contract: '',
+  claim_contract: '',
+  escrow_contract: '',
+  vesting_contract: '',
+  staking_contract: '',
+  sale_type: 'PUBLIC',
+  allocation_mode: 'FCFS',
+  start_time: '',
+  end_time: '',
+  soft_cap: '0',
+  hard_cap: '0',
+  per_user_cap: '0',
+  min_contribution: '0',
+  token_price: '0',
+  tge_bps: 0,
+  vesting_cliff_days: 0,
+  vesting_duration_days: 0,
+  refund_period_days: 30,
+  claim_grace_days: 365,
+  kyc_tier_required: 0,
+  allowed_countries: '',
+  blocked_countries: '',
+  status: 'DRAFT',
+  is_featured: false,
+  is_published: false,
+  payment_assets: [],
+};
+
+const SALE_TYPES = ['PUBLIC', 'PRIVATE', 'WHITELIST', 'LOTTERY', 'STAKING'];
+const ALLOCATION_MODES = ['FCFS', 'PRO_RATA'];
+const STATUSES = ['DRAFT', 'UPCOMING', 'ACTIVE', 'ENDED', 'SUCCESS', 'FAILED', 'CANCELLED'];
+
+const toLocalInput = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (!Number.isFinite(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const toIso = (value) => (value ? new Date(value).toISOString() : '');
+
+const inputStyle = {
+  width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px',
+  border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+  background: 'var(--surface-color, rgba(255,255,255,0.04))',
+  color: 'var(--text-primary)', fontSize: '0.875rem', boxSizing: 'border-box',
+};
+
+function Field({ label, children, wide }) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', gridColumn: wide ? '1 / -1' : undefined }}>
+      <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export default function LaunchpadPage() {
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [panel, setPanel] = useState(null); // { type: 'whitelist'|'stats', project }
+  const [whitelist, setWhitelist] = useState({ rows: [], total: 0 });
+  const [stats, setStats] = useState(null);
+  const [wlUsers, setWlUsers] = useState('');
+  const [wlTier, setWlTier] = useState('default');
+  const [wlMax, setWlMax] = useState('0');
+
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const fetchProjects = async () => {
+    setLoading(true);
+    try {
+      const res = await api('/api/launchpad/projects?page=1&limit=100');
+      setProjects(res?.data?.projects || []);
+    } catch (err) {
+      console.error('Failed to load launchpad projects', err);
+      showToast(err.message || 'Failed to load projects', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchProjects(); }, []);
+
+  const openCreate = () => { setForm(EMPTY_FORM); setShowForm(true); };
+  const openEdit = (p) => {
+    setForm({
+      ...EMPTY_FORM,
+      ...p,
+      start_time: toLocalInput(p.start_time),
+      end_time: toLocalInput(p.end_time),
+      payment_assets: (p.payment_assets || []).map((a) => ({ ...a })),
+    });
+    setShowForm(true);
+  };
+
+  const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.slug.trim() || !form.sale_token_address.trim()) {
+      showToast('Name, slug and sale token address are required', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        ...form,
+        start_time: toIso(form.start_time),
+        end_time: toIso(form.end_time),
+        payment_assets: (form.payment_assets || []).filter((a) => a.symbol && a.rate),
+      };
+      if (form.id) {
+        await api(`/api/launchpad/projects/${form.id}`, { method: 'PUT', body: payload });
+        showToast('Project updated');
+      } else {
+        await api('/api/launchpad/projects', { method: 'POST', body: payload });
+        showToast('Project created');
+      }
+      setShowForm(false);
+      await fetchProjects();
+    } catch (err) {
+      showToast(err.message || 'Failed to save project', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const setStatus = async (project, status) => {
+    try {
+      await api(`/api/launchpad/projects/${project.id}/status`, {
+        method: 'PATCH',
+        body: { status, is_featured: project.is_featured, is_published: project.is_published },
+      });
+      showToast(`Status set to ${status}`);
+      await fetchProjects();
+    } catch (err) {
+      showToast(err.message || 'Failed to update status', 'error');
+    }
+  };
+
+  const togglePublished = async (project) => {
+    const next = !project.is_published;
+    try {
+      await api(`/api/launchpad/projects/${project.id}/status`, {
+        method: 'PATCH',
+        body: { status: project.status, is_featured: project.is_featured, is_published: next },
+      });
+      showToast(next ? 'Published' : 'Unpublished');
+      await fetchProjects();
+    } catch (err) {
+      showToast(err.message || 'Failed to update publication', 'error');
+    }
+  };
+
+  const openWhitelist = async (project) => {
+    setPanel({ type: 'whitelist', project });
+    try {
+      const res = await api(`/api/launchpad/projects/${project.id}/whitelist?page=1&limit=100`);
+      setWhitelist({ rows: res?.entries || [], total: res?.total_records || 0 });
+    } catch (err) {
+      showToast(err.message || 'Failed to load whitelist', 'error');
+    }
+  };
+
+  const addWhitelist = async () => {
+    const userIDs = wlUsers.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+    if (userIDs.length === 0) { showToast('Enter at least one user id', 'error'); return; }
+    try {
+      await api(`/api/launchpad/projects/${panel.project.id}/whitelist`, {
+        method: 'POST',
+        body: { user_ids: userIDs, tier: wlTier, max_allocation: wlMax },
+      });
+      showToast('Whitelist updated');
+      setWlUsers('');
+      await openWhitelist(panel.project);
+    } catch (err) {
+      showToast(err.message || 'Failed to add to whitelist', 'error');
+    }
+  };
+
+  const removeWhitelist = async (userId) => {
+    try {
+      await api(`/api/launchpad/projects/${panel.project.id}/whitelist/${userId}`, { method: 'DELETE' });
+      showToast('Removed from whitelist');
+      await openWhitelist(panel.project);
+    } catch (err) {
+      showToast(err.message || 'Failed to remove', 'error');
+    }
+  };
+
+  const openStats = async (project) => {
+    setPanel({ type: 'stats', project });
+    setStats(null);
+    try {
+      const res = await api(`/api/launchpad/projects/${project.id}/stats`);
+      setStats(res?.stats || null);
+    } catch (err) {
+      showToast(err.message || 'Failed to load stats', 'error');
+    }
+  };
+
+  const addAsset = () => set('payment_assets', [...(form.payment_assets || []), { symbol: '', address: '', decimals: 18, rate: '0' }]);
+  const updateAsset = (idx, key, value) => {
+    const next = [...(form.payment_assets || [])];
+    next[idx] = { ...next[idx], [key]: value };
+    set('payment_assets', next);
+  };
+  const removeAsset = (idx) => set('payment_assets', (form.payment_assets || []).filter((_, i) => i !== idx));
+
+  return (
+    <div style={{ padding: '1.5rem 0', maxWidth: '1400px', margin: '0 auto' }}>
+      {toast && (
+        <div style={{
+          position: 'fixed', top: '20px', right: '20px', zIndex: 9999, padding: '12px 20px', borderRadius: '8px',
+          background: toast.type === 'error' ? 'var(--danger-solid)' : 'var(--success-solid)', color: '#fff',
+        }}>{toast.msg}</div>
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: '1.5rem', color: 'var(--text-primary)' }}>Launchpad</h1>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-tertiary)', fontSize: '0.875rem' }}>
+            Create and manage token sales, whitelists and reports.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button onClick={fetchProjects} disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '0.5rem 0.9rem', borderRadius: '8px', cursor: 'pointer' }}>
+            <RefreshCw size={15} /> Refresh
+          </button>
+          <button onClick={openCreate} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '0.5rem 0.9rem', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>
+            <Plus size={15} /> New project
+          </button>
+        </div>
+      </div>
+
+      {showForm && (
+        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', padding: '1.25rem', borderRadius: '12px', border: '1px solid var(--border-color, rgba(255,255,255,0.08))', marginBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)' }}>{form.id ? 'Edit project' : 'New project'}</h2>
+            <button type="button" onClick={() => setShowForm(false)} style={{ cursor: 'pointer' }}><X size={16} /></button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.75rem' }}>
+            <Field label="Name"><input style={inputStyle} value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
+            <Field label="Slug"><input style={inputStyle} value={form.slug} onChange={(e) => set('slug', e.target.value)} /></Field>
+            <Field label="Symbol"><input style={inputStyle} value={form.symbol} onChange={(e) => set('symbol', e.target.value)} /></Field>
+            <Field label="Sale token address"><input style={inputStyle} value={form.sale_token_address} onChange={(e) => set('sale_token_address', e.target.value)} /></Field>
+            <Field label="Treasury address"><input style={inputStyle} value={form.treasury_address} onChange={(e) => set('treasury_address', e.target.value)} /></Field>
+            <Field label="Chain ID"><input type="number" style={inputStyle} value={form.chain_id} onChange={(e) => set('chain_id', Number(e.target.value))} /></Field>
+            <Field label="Sale contract"><input style={inputStyle} value={form.sale_contract} onChange={(e) => set('sale_contract', e.target.value)} /></Field>
+            <Field label="Claim contract"><input style={inputStyle} value={form.claim_contract} onChange={(e) => set('claim_contract', e.target.value)} /></Field>
+            <Field label="Escrow contract"><input style={inputStyle} value={form.escrow_contract} onChange={(e) => set('escrow_contract', e.target.value)} /></Field>
+            <Field label="Vesting contract"><input style={inputStyle} value={form.vesting_contract} onChange={(e) => set('vesting_contract', e.target.value)} /></Field>
+            <Field label="Staking allocation contract"><input style={inputStyle} value={form.staking_contract} onChange={(e) => set('staking_contract', e.target.value)} /></Field>
+            <Field label="Sale type">
+              <select style={inputStyle} value={form.sale_type} onChange={(e) => set('sale_type', e.target.value)}>
+                {SALE_TYPES.map((v) => <option key={v}>{v}</option>)}
+              </select>
+            </Field>
+            <Field label="Allocation mode">
+              <select style={inputStyle} value={form.allocation_mode} onChange={(e) => set('allocation_mode', e.target.value)}>
+                {ALLOCATION_MODES.map((v) => <option key={v}>{v}</option>)}
+              </select>
+            </Field>
+            <Field label="Status">
+              <select style={inputStyle} value={form.status} onChange={(e) => set('status', e.target.value)}>
+                {STATUSES.map((v) => <option key={v}>{v}</option>)}
+              </select>
+            </Field>
+            <Field label="Start time"><input type="datetime-local" style={inputStyle} value={form.start_time} onChange={(e) => set('start_time', e.target.value)} /></Field>
+            <Field label="End time"><input type="datetime-local" style={inputStyle} value={form.end_time} onChange={(e) => set('end_time', e.target.value)} /></Field>
+            <Field label="Soft cap"><input style={inputStyle} value={form.soft_cap} onChange={(e) => set('soft_cap', e.target.value)} /></Field>
+            <Field label="Hard cap"><input style={inputStyle} value={form.hard_cap} onChange={(e) => set('hard_cap', e.target.value)} /></Field>
+            <Field label="Per-user cap"><input style={inputStyle} value={form.per_user_cap} onChange={(e) => set('per_user_cap', e.target.value)} /></Field>
+            <Field label="Min contribution"><input style={inputStyle} value={form.min_contribution} onChange={(e) => set('min_contribution', e.target.value)} /></Field>
+            <Field label="Token price"><input style={inputStyle} value={form.token_price} onChange={(e) => set('token_price', e.target.value)} /></Field>
+            <Field label="TGE bps"><input type="number" style={inputStyle} value={form.tge_bps} onChange={(e) => set('tge_bps', Number(e.target.value))} /></Field>
+            <Field label="Vesting cliff (days)"><input type="number" style={inputStyle} value={form.vesting_cliff_days} onChange={(e) => set('vesting_cliff_days', Number(e.target.value))} /></Field>
+            <Field label="Vesting duration (days)"><input type="number" style={inputStyle} value={form.vesting_duration_days} onChange={(e) => set('vesting_duration_days', Number(e.target.value))} /></Field>
+            <Field label="Refund period (days)"><input type="number" style={inputStyle} value={form.refund_period_days} onChange={(e) => set('refund_period_days', Number(e.target.value))} /></Field>
+            <Field label="Claim grace (days)"><input type="number" style={inputStyle} value={form.claim_grace_days} onChange={(e) => set('claim_grace_days', Number(e.target.value))} /></Field>
+            <Field label="KYC tier required"><input type="number" style={inputStyle} value={form.kyc_tier_required} onChange={(e) => set('kyc_tier_required', Number(e.target.value))} /></Field>
+            <Field label="Allowed countries (CSV)"><input style={inputStyle} value={form.allowed_countries} onChange={(e) => set('allowed_countries', e.target.value)} /></Field>
+            <Field label="Blocked countries (CSV)"><input style={inputStyle} value={form.blocked_countries} onChange={(e) => set('blocked_countries', e.target.value)} /></Field>
+            <Field label="Logo URL"><input style={inputStyle} value={form.logo_url} onChange={(e) => set('logo_url', e.target.value)} /></Field>
+            <Field label="Banner URL"><input style={inputStyle} value={form.banner_url} onChange={(e) => set('banner_url', e.target.value)} /></Field>
+            <Field label="Whitepaper URL"><input style={inputStyle} value={form.whitepaper_url} onChange={(e) => set('whitepaper_url', e.target.value)} /></Field>
+            <Field label="Website URL"><input style={inputStyle} value={form.website_url} onChange={(e) => set('website_url', e.target.value)} /></Field>
+          </div>
+
+          <Field label="Summary"><input style={inputStyle} value={form.summary} onChange={(e) => set('summary', e.target.value)} /></Field>
+          <Field label="Description">
+            <textarea style={{ ...inputStyle, minHeight: '90px' }} value={form.description} onChange={(e) => set('description', e.target.value)} />
+          </Field>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <Field label="Team (JSON)">
+              <textarea style={{ ...inputStyle, minHeight: '80px', fontFamily: 'monospace' }} value={form.team_json} onChange={(e) => set('team_json', e.target.value)} />
+            </Field>
+            <Field label="Tokenomics (JSON)">
+              <textarea style={{ ...inputStyle, minHeight: '80px', fontFamily: 'monospace' }} value={form.tokenomics_json} onChange={(e) => set('tokenomics_json', e.target.value)} />
+            </Field>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Payment assets</span>
+              <button type="button" onClick={addAsset} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.75rem' }}>
+                <Plus size={13} /> Add asset
+              </button>
+            </div>
+            {(form.payment_assets || []).map((a, idx) => (
+              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 100px 1fr 90px 40px', gap: '0.5rem', alignItems: 'center' }}>
+                <input style={inputStyle} placeholder="Symbol" value={a.symbol} onChange={(e) => updateAsset(idx, 'symbol', e.target.value)} />
+                <input style={inputStyle} placeholder="Address (empty = native)" value={a.address} onChange={(e) => updateAsset(idx, 'address', e.target.value)} />
+                <input type="number" style={inputStyle} placeholder="Decimals" value={a.decimals} onChange={(e) => updateAsset(idx, 'decimals', Number(e.target.value))} />
+                <input style={inputStyle} placeholder="Rate" value={a.rate} onChange={(e) => updateAsset(idx, 'rate', e.target.value)} />
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>rate/unit</span>
+                <button type="button" onClick={() => removeAsset(idx)} style={{ cursor: 'pointer', color: 'var(--danger-text)' }}><Trash2 size={14} /></button>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', gap: '6px', alignItems: 'center', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+              <input type="checkbox" checked={form.is_published} onChange={(e) => set('is_published', e.target.checked)} /> Published
+            </label>
+            <label style={{ display: 'inline-flex', gap: '6px', alignItems: 'center', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+              <input type="checkbox" checked={form.is_featured} onChange={(e) => set('is_featured', e.target.checked)} /> Featured
+            </label>
+            <button type="submit" disabled={saving} style={{ padding: '0.55rem 1rem', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>
+              {saving ? 'Saving…' : form.id ? 'Save changes' : 'Create project'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div style={{ borderRadius: '12px', border: '1px solid var(--border-color, rgba(255,255,255,0.08))', overflow: 'hidden' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+          <thead>
+            <tr style={{ textAlign: 'left', color: 'var(--text-tertiary)' }}>
+              <th style={{ padding: '0.75rem 1rem' }}>Project</th>
+              <th style={{ padding: '0.75rem 1rem' }}>Type</th>
+              <th style={{ padding: '0.75rem 1rem' }}>Status</th>
+              <th style={{ padding: '0.75rem 1rem' }}>Published</th>
+              <th style={{ padding: '0.75rem 1rem' }}>Window</th>
+              <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <ShimmerTableRows rows={4} cols={6} />
+            ) : projects.length === 0 ? (
+              <tr>
+                <td colSpan={6} style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                  <Rocket size={28} style={{ opacity: 0.5, marginBottom: '0.5rem' }} />
+                  <div>No launchpad projects yet.</div>
+                </td>
+              </tr>
+            ) : (
+              projects.map((p) => (
+                <tr key={p.id} style={{ borderTop: '1px solid var(--border-color, rgba(255,255,255,0.06))' }}>
+                  <td style={{ padding: '0.75rem 1rem' }}>
+                    <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{p.symbol} · {p.slug}</div>
+                  </td>
+                  <td style={{ padding: '0.75rem 1rem', color: 'var(--text-secondary)' }}>{p.sale_type} / {p.allocation_mode}</td>
+                  <td style={{ padding: '0.75rem 1rem' }}>
+                    <select value={p.status} onChange={(e) => setStatus(p, e.target.value)} style={{ ...inputStyle, padding: '0.3rem 0.5rem', width: 'auto' }}>
+                      {STATUSES.map((v) => <option key={v}>{v}</option>)}
+                    </select>
+                  </td>
+                  <td style={{ padding: '0.75rem 1rem' }}>
+                    <button onClick={() => togglePublished(p)} style={{ cursor: 'pointer', color: p.is_published ? 'var(--success-text)' : 'var(--text-tertiary)' }}>
+                      {p.is_published ? 'Yes' : 'No'}
+                    </button>
+                  </td>
+                  <td style={{ padding: '0.75rem 1rem', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                    {p.start_time ? new Date(p.start_time).toLocaleDateString() : '—'} → {p.end_time ? new Date(p.end_time).toLocaleDateString() : '—'}
+                  </td>
+                  <td style={{ padding: '0.75rem 1rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button title="Edit" onClick={() => openEdit(p)} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer' }}><Pencil size={14} /></button>
+                    <button title="Whitelist" onClick={() => openWhitelist(p)} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer' }}><Users size={14} /></button>
+                    <button title="Stats" onClick={() => openStats(p)} style={{ padding: '0.4rem', cursor: 'pointer' }}><BarChart3 size={14} /></button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {panel && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9000 }} onClick={() => setPanel(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(720px, 94vw)', maxHeight: '86vh', overflow: 'auto', background: 'var(--bg-elevated, #181a20)', borderRadius: '14px', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                {panel.type === 'whitelist' ? `Whitelist · ${panel.project.name}` : `Stats · ${panel.project.name}`}
+              </h2>
+              <button onClick={() => setPanel(null)} style={{ cursor: 'pointer' }}><X size={16} /></button>
+            </div>
+
+            {panel.type === 'whitelist' ? (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: '0.5rem' }}>
+                  <input style={inputStyle} placeholder="User IDs (comma separated)" value={wlUsers} onChange={(e) => setWlUsers(e.target.value)} />
+                  <input style={inputStyle} placeholder="Tier" value={wlTier} onChange={(e) => setWlTier(e.target.value)} />
+                  <input style={inputStyle} placeholder="Max allocation" value={wlMax} onChange={(e) => setWlMax(e.target.value)} />
+                  <button onClick={addWhitelist} style={{ padding: '0.5rem 0.9rem', borderRadius: '8px', cursor: 'pointer' }}>Add</button>
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--text-tertiary)' }}>
+                      <th style={{ padding: '0.5rem' }}>User</th>
+                      <th style={{ padding: '0.5rem' }}>Tier</th>
+                      <th style={{ padding: '0.5rem' }}>Max</th>
+                      <th style={{ padding: '0.5rem' }} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {whitelist.rows.length === 0 ? (
+                      <tr><td colSpan={4} style={{ padding: '1rem', color: 'var(--text-tertiary)' }}>No whitelist entries.</td></tr>
+                    ) : whitelist.rows.map((w) => (
+                      <tr key={w.id || w.user_id} style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                        <td style={{ padding: '0.5rem' }}>{w.user_id}</td>
+                        <td style={{ padding: '0.5rem' }}>{w.tier}</td>
+                        <td style={{ padding: '0.5rem' }}>{w.max_allocation}</td>
+                        <td style={{ padding: '0.5rem', textAlign: 'right' }}>
+                          <button onClick={() => removeWhitelist(w.user_id)} style={{ cursor: 'pointer', color: 'var(--danger-text)' }}><Trash2 size={13} /></button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : stats ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '0.75rem' }}>
+                {[
+                  ['Contributors', stats.contributors],
+                  ['Contributions', stats.contributions],
+                  ['Raised', stats.total_raised],
+                  ['Allocated', stats.total_allocated],
+                  ['Claimed', stats.total_claimed],
+                  ['Refunded', stats.total_refunded],
+                  ['Whitelisted', stats.whitelisted_users],
+                ].map(([label, value]) => (
+                  <div key={label} style={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', padding: '0.75rem' }}>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>{label}</div>
+                    <div style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>{String(value ?? '—')}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ color: 'var(--text-tertiary)', fontSize: '0.8rem' }}>Loading stats…</div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
