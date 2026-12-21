@@ -13,7 +13,9 @@ export default function KycDetailPage() {
   const [submission, setSubmission] = useState(null);
   const [userDetails, setUserDetails] = useState(null);
   const [docData, setDocData] = useState(null);
+  const [applicantData, setApplicantData] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(true);
+  const [docLoading, setDocLoading] = useState(false);
 
   const [approveTier, setApproveTier] = useState(1);
   const [actionReason, setActionReason] = useState("");
@@ -41,33 +43,70 @@ export default function KycDetailPage() {
     return <span className={"kyc-badge " + badgeClass}>{label}</span>;
   };
 
+  const closeDocViewer = () => {
+    if (docViewerUrl) URL.revokeObjectURL(docViewerUrl);
+    setDocViewerUrl(null);
+  };
+
+  const viewDocumentImage = async (userId, imageId) => {
+    if (!userId || !imageId) return;
+    setDocLoading(true);
+    try {
+      const baseURL = import.meta.env.VITE_API_BASE_URL || "";
+      const token = localStorage.getItem("admin_token");
+      const resp = await fetch(`${baseURL}/api/users/${encodeURIComponent(userId)}/kyc-documents/${encodeURIComponent(imageId)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!resp.ok) {
+        throw new Error(`Failed to fetch image (${resp.status})`);
+      }
+      const blob = await resp.blob();
+      if (docViewerUrl) URL.revokeObjectURL(docViewerUrl);
+      setDocViewerUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      showToast(err.message || "Failed to load document image", "error");
+    } finally {
+      setDocLoading(false);
+    }
+  };
+
   const fetchDetails = async () => {
     setDetailsLoading(true);
     try {
-      const res = await api("/api/kyc/" + id);
-      console.log("res:", res.ID);
-      const sub = res || res;
+      const sub = await api("/api/kyc/" + id);
+      const subId = sub.id || sub.ID;
+      const subUserId = sub.user_id || sub.UserID || sub.UserId;
+      const subApplicantId = sub.applicant_id || sub.ApplicantID;
       setSubmission(sub);
-      setSelectedCase(sub.ID);
+      setSelectedCase(subId);
 
-      if (sub.UserId) {
+      if (subUserId) {
         try {
-          const u = await api("/api/users/" + sub.UserId);
+          const u = await api("/api/users/" + subUserId);
           setUserDetails(u.user || u);
-          if (u.user?.kyc_tier !== undefined) {
-            setApproveTier(Math.max(1, u.user.kyc_tier));
+          if ((u.user?.kyc_tier ?? u.kyc_tier) !== undefined) {
+            setApproveTier(Math.max(1, u.user?.kyc_tier ?? u.kyc_tier));
           }
         } catch (e) {
           console.warn("Could not fetch user details for KYC case", e);
         }
+        try {
+          const docs = await api(`/api/users/${encodeURIComponent(subUserId)}/kyc-documents`);
+          setDocData(docs);
+        } catch (e) {
+          console.warn("Could not fetch Sumsub documents", e);
+        }
       }
 
-      if (sub.applicant_id) {
+      if (subApplicantId) {
         try {
-          const d = await api("/api/kyc/applicant/" + sub.applicant_id);
-          setDocData(d);
+          const app = await api("/api/kyc/applicant/" + encodeURIComponent(subApplicantId));
+          setApplicantData(app);
+          if (!docData && app?.info?.idDocs) {
+            setDocData({ applicant_id: app.id, inspection_id: app.inspectionId, documents: app.info.idDocs });
+          }
         } catch (e) {
-          console.warn("Could not fetch Sumsub applicant docs", e);
+          console.warn("Could not fetch Sumsub applicant info", e);
         }
       }
     } catch (err) {
@@ -82,28 +121,25 @@ export default function KycDetailPage() {
   }, [id]);
 
   const handleDecision = async (decision) => {
-    console.log("Decision:", decision, "Reason:", actionReason);
     if (!selectedCase) return;
-    if (decision === "REJECT" && !actionReason.trim()) {
+    const action = decision.toUpperCase();
+    if (action === "REJECT" && !actionReason.trim()) {
       showToast("A rejection reason is strictly required.", "error");
       return;
     }
-    console.log("Decision:", decision, "Reason:", actionReason);
     setActionLoading(true);
     try {
-          console.log("Decision:", decision, "Reason:", actionReason);
       const payload = {
-        action: decision,
+        action,
         reason: actionReason.trim() || undefined,
-        tier: decision === "APPROVE" ? parseInt(approveTier, 10) : undefined,
+        tier: action === "APPROVE" ? parseInt(approveTier, 10) : undefined,
       };
-    console.log("Decision:", decision, "Reason:", actionReason);
       await api("/api/kyc/" + selectedCase + "/review", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: payload,
       });
 
-      showToast("KYC submission " + decision.toLowerCase() + "d successfully.");
+      showToast("KYC submission updated (" + action.toLowerCase() + ").");
       setTimeout(() => navigate("/kyc-queue"), 1000);
     } catch (err) {
       showToast(err.message || "Action failed", "error");
@@ -261,11 +297,68 @@ export default function KycDetailPage() {
                     </div>
                   </div>
 
+                  {applicantData && (
+                    <div style={{ marginTop: '20px' }}>
+                      <h3 style={{ margin: '0 0 12px 0', fontSize: '15px' }}>Sumsub Applicant Data &amp; Review</h3>
+                      <div className="kyc-info-grid">
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Sumsub Applicant ID</span>
+                          <span className="kyc-info-value">{applicantData.id || '—'}</span>
+                        </div>
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Legal Name (Sumsub)</span>
+                          <span className="kyc-info-value">
+                            {[applicantData.info?.firstName, applicantData.info?.middleName, applicantData.info?.lastName].filter(Boolean).join(' ') || '—'}
+                          </span>
+                        </div>
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Date of Birth</span>
+                          <span className="kyc-info-value">{applicantData.info?.dob || '—'}</span>
+                        </div>
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Nationality / Country</span>
+                          <span className="kyc-info-value">
+                            {[applicantData.info?.nationality, applicantData.info?.country].filter(Boolean).join(' / ') || '—'}
+                          </span>
+                        </div>
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Sumsub Review Status</span>
+                          <span className="kyc-info-value">
+                            {applicantData.review?.reviewStatus || '—'}
+                            {applicantData.review?.reviewResult?.reviewAnswer ? ` (${applicantData.review.reviewResult.reviewAnswer})` : ''}
+                          </span>
+                        </div>
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Verification Level</span>
+                          <span className="kyc-info-value">{applicantData.review?.levelName || '—'}</span>
+                        </div>
+                        {(applicantData.review?.reviewResult?.rejectLabels?.length > 0 || applicantData.review?.reviewResult?.moderationComment) && (
+                          <div className="kyc-info-item" style={{ gridColumn: 'span 2' }}>
+                            <span className="kyc-info-label">Sumsub Review Notes</span>
+                            <span className="kyc-info-value">
+                              {[
+                                applicantData.review.reviewResult.rejectLabels?.join(', '),
+                                applicantData.review.reviewResult.moderationComment,
+                              ].filter(Boolean).join(' — ')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   <div style={{ marginTop: '20px' }}>
-                    <h3 style={{ margin: '0 0 12px 0', fontSize: '15px' }}>Sumsub Verification Documents</h3>
+                    <h3 style={{ margin: '0 0 12px 0', fontSize: '15px' }}>Sumsub Verification Documents &amp; Selfie</h3>
                     {docData?.documents && docData.documents.length > 0 ? (
                       <div className="kyc-documents">
-                        {docData.documents.map((doc, idx) => (
+                        {docData.documents.map((doc, idx) => {
+                          const imgList = Array.isArray(doc.imageIds) && doc.imageIds.length > 0
+                            ? doc.imageIds
+                            : doc.imageId
+                              ? [doc.imageId]
+                              : [];
+                          const docUserId = submission.user_id || submission.UserID || submission.UserId;
+                          return (
                           <div key={idx} className="kyc-doc-item">
                             <div className="kyc-doc-info">
                               <svg className="kyc-doc-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
@@ -273,26 +366,35 @@ export default function KycDetailPage() {
                                 <polyline points="14 2 14 8 20 8"></polyline>
                               </svg>
                               <div>
-                                <div className="kyc-doc-name">{doc.idDocType || doc.type || 'DOCUMENT'}</div>
+                                <div className="kyc-doc-name">
+                                  {doc.idDocType || doc.type || 'DOCUMENT'}
+                                  {doc.idDocSubType ? ` · ${doc.idDocSubType}` : ''}
+                                </div>
                                 <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
-                                  Country: {doc.country || 'N/A'} · Answer: {doc.reviewResult?.reviewAnswer || 'UNREVIEWED'}
+                                  Country: {doc.country || 'N/A'}
+                                  {doc.number ? ` · No: ${doc.number}` : ''}
+                                  {doc.validUntil ? ` · Exp: ${doc.validUntil}` : ''}
+                                  {` · Status: ${doc.docStatus || doc.reviewResult?.reviewAnswer || 'UNREVIEWED'}`}
                                 </div>
                               </div>
                             </div>
-                            <div style={{ display: 'flex', gap: '8px' }}>
-                              {(doc.imageIds || []).map((imgId) => (
+                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                              {imgList.length > 0 ? imgList.map((imgId) => (
                                 <button
                                   key={imgId}
                                   className="kyc-doc-view-btn"
-                                  onClick={() => viewDocumentImage(submission.user_id, imgId)}
+                                  onClick={() => viewDocumentImage(docUserId, imgId)}
                                   disabled={docLoading}
                                 >
-                                  View Page #{imgId}
+                                  {docLoading ? 'Loading…' : `View Image #${imgId}`}
                                 </button>
-                              ))}
+                              )) : (
+                                <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>No image IDs</span>
+                              )}
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <div style={{ color: 'var(--text-tertiary)', fontSize: '13px', background: 'var(--bg-surface-2)', padding: '12px', borderRadius: '6px' }}>
@@ -365,8 +467,8 @@ export default function KycDetailPage() {
           </div>
 
       {docViewerUrl && (
-        <div className="doc-viewer-modal" onClick={() => setDocViewerUrl(null)}>
-          <button className="doc-viewer-close" onClick={() => setDocViewerUrl(null)}>
+        <div className="doc-viewer-modal" onClick={closeDocViewer}>
+          <button className="doc-viewer-close" onClick={closeDocViewer}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="24" height="24">
               <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
             </svg>
