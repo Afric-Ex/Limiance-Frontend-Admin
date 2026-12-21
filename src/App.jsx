@@ -23,6 +23,7 @@ import TransactionsPage from './pages/TransactionsPage';
 import TransactionDetailPage from './pages/TransactionDetailPage';
 import SupportTicketsPage from './pages/SupportTicketsPage';
 import SupportTicketDetailPage from './pages/SupportTicketDetailPage';
+import FaqsPage from './pages/FaqsPage';
 import P2PDisputesPage from './pages/P2PDisputesPage';
 import TokensPage from './pages/TokensPage';
 import PairsPage from './pages/PairsPage';
@@ -161,6 +162,14 @@ function App() {
                 element={
                   <ProtectedRoute requiredRoles={['support', 'risk', 'read_only', 'superadmin']}>
                     <SupportTicketsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="faqs"
+                element={
+                  <ProtectedRoute requiredRoles={['support', 'read_only', 'superadmin']}>
+                    <FaqsPage />
                   </ProtectedRoute>
                 }
               />
