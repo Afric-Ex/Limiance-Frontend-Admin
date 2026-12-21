@@ -46,7 +46,7 @@ const EMPTY_FORM = {
   status: 'DRAFT',
   is_featured: false,
   is_published: false,
-  payment_assets: [],
+  payment_assets: [{ symbol: 'LIM', address: '', decimals: 18, rate: '1000000000000000000' }],
 };
 
 const SALE_TYPES = ['PUBLIC', 'PRIVATE', 'WHITELIST', 'LOTTERY', 'STAKING'];
