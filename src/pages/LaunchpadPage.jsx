@@ -3,7 +3,7 @@ import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from 'w
 import { isAddress, keccak256, parseEventLogs, parseUnits, stringToHex, zeroAddress } from 'viem';
 import { api } from '../api/client';
 import { ShimmerTableRows } from '../components/Shimmer';
-import { DEFAULT_FACTORY_ADDRESS, LAUNCHPAD_CHAINS, LAUNCHPAD_FACTORY_ABI, getFactoryForChain } from '../lib/web3';
+import { LAUNCHPAD_CHAINS, LAUNCHPAD_FACTORY_ABI } from '../lib/web3';
 import { Plus, Pencil, Trash2, RefreshCw, Rocket, Users, BarChart3, X } from 'lucide-react';
 
 const EMPTY_FORM = {
@@ -96,8 +96,54 @@ export default function LaunchpadPage() {
   const [wlUsers, setWlUsers] = useState('');
   const [wlTier, setWlTier] = useState('default');
   const [wlMax, setWlMax] = useState('0');
-  const [factoryAddress, setFactoryAddress] = useState(DEFAULT_FACTORY_ADDRESS);
+  const [chains, setChains] = useState(() => {
+    try {
+      const raw = localStorage.getItem('limiance_launchpad_chains_v1');
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (Array.isArray(saved) && saved.length > 0) {
+          const map = new Map(LAUNCHPAD_CHAINS.map((c) => [c.chainId, { ...c }]));
+          for (const item of saved) {
+            if (item?.chainId) {
+              const prev = map.get(Number(item.chainId)) || {};
+              map.set(Number(item.chainId), {
+                ...prev,
+                chainId: Number(item.chainId),
+                name: item.name || prev.name || `Chain ${item.chainId}`,
+                factoryAddress: item.factoryAddress || prev.factoryAddress || '',
+              });
+            }
+          }
+          return Array.from(map.values());
+        }
+      }
+    } catch {
+      // ignore invalid localStorage
+    }
+    return LAUNCHPAD_CHAINS;
+  });
+  const [factoryAddress, setFactoryAddress] = useState(() => chains.find((c) => c.chainId === 5042002)?.factoryAddress || '');
+  const [showAddChain, setShowAddChain] = useState(false);
+  const [newChainId, setNewChainId] = useState('');
+  const [newChainName, setNewChainName] = useState('');
+  const [newChainFactory, setNewChainFactory] = useState('');
   const [deployingOnChain, setDeployingOnChain] = useState(false);
+
+  const factoryForChain = (cid) => chains.find((c) => c.chainId === Number(cid))?.factoryAddress || '';
+  const saveChainConfig = (chainIdNum, name, addr) => {
+    setChains((prev) => {
+      const exists = prev.some((c) => c.chainId === chainIdNum);
+      const next = exists
+        ? prev.map((c) => (c.chainId === chainIdNum ? { ...c, name: name || c.name, factoryAddress: addr } : c))
+        : [...prev, { chainId: chainIdNum, name: name || `Chain ${chainIdNum}`, factoryAddress: addr }];
+      try {
+        localStorage.setItem('limiance_launchpad_chains_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
 
   const { isConnected, chainId: walletChainId } = useAccount();
   const { switchChainAsync } = useSwitchChain();
@@ -133,8 +179,8 @@ export default function LaunchpadPage() {
       end_time: toLocalInput(p.end_time),
       payment_assets: (p.payment_assets || []).map((a) => ({ ...a })),
     });
-    const knownFactory = getFactoryForChain(p.chain_id);
-    if (knownFactory) setFactoryAddress(knownFactory);
+    const knownFactory = factoryForChain(p.chain_id);
+    setFactoryAddress(knownFactory);
     setShowForm(true);
   };
 
@@ -384,10 +430,45 @@ export default function LaunchpadPage() {
             <button type="button" onClick={() => setShowForm(false)} style={{ cursor: 'pointer' }}><X size={16} /></button>
           </div>
 
+          {showAddChain && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.6rem', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color, rgba(255,255,255,0.1))' }}>
+              <Field label="Chain ID"><input type="number" style={inputStyle} placeholder="e.g. 8453" value={newChainId} onChange={(e) => setNewChainId(e.target.value)} /></Field>
+              <Field label="Chain Name"><input style={inputStyle} placeholder="e.g. Base" value={newChainName} onChange={(e) => setNewChainName(e.target.value)} /></Field>
+              <div style={{ flex: '1 1 240px' }}>
+                <Field label="LaunchpadFactory address"><input style={inputStyle} placeholder="0x..." value={newChainFactory} onChange={(e) => setNewChainFactory(e.target.value)} /></Field>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const cid = Number(newChainId);
+                  if (!cid || !newChainName.trim()) {
+                    showToast('Enter a valid chain ID and name', 'error');
+                    return;
+                  }
+                  if (newChainFactory && !isAddress(newChainFactory)) {
+                    showToast('Invalid factory address', 'error');
+                    return;
+                  }
+                  saveChainConfig(cid, newChainName.trim(), newChainFactory.trim());
+                  set('chain_id', cid);
+                  setFactoryAddress(newChainFactory.trim());
+                  setNewChainId('');
+                  setNewChainName('');
+                  setNewChainFactory('');
+                  setShowAddChain(false);
+                  showToast(`Saved ${newChainName.trim()} (${cid})`);
+                }}
+                style={{ padding: '0.55rem 0.9rem', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}
+              >
+                Save Chain
+              </button>
+            </div>
+          )}
+
           {form.settlement_mode === 'ONCHAIN' && (
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.75rem', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color, rgba(255,255,255,0.1))', background: 'rgba(59,130,246,0.06)' }}>
               <div style={{ flex: '1 1 280px' }}>
-                <Field label="LaunchpadFactory contract (Arc Testnet / EVM)">
+                <Field label={`LaunchpadFactory contract (Chain ${form.chain_id || 5042002})`}>
                   <input
                     style={inputStyle}
                     placeholder="0x..."
@@ -396,6 +477,21 @@ export default function LaunchpadPage() {
                   />
                 </Field>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const cid = Number(form.chain_id) || 5042002;
+                  if (!isAddress(factoryAddress)) {
+                    showToast('Enter a valid 0x factory address first', 'error');
+                    return;
+                  }
+                  saveChainConfig(cid, undefined, factoryAddress.trim());
+                  showToast(`Saved factory for chain ${cid}`);
+                }}
+                style={{ padding: '0.55rem 0.9rem', borderRadius: '8px', cursor: 'pointer' }}
+              >
+                Save Factory
+              </button>
               <button
                 type="button"
                 onClick={deployOnChain}
@@ -414,27 +510,37 @@ export default function LaunchpadPage() {
             <Field label="Sale token address"><input style={inputStyle} value={form.sale_token_address} onChange={(e) => set('sale_token_address', e.target.value)} /></Field>
             <Field label="Treasury address"><input style={inputStyle} value={form.treasury_address} onChange={(e) => set('treasury_address', e.target.value)} /></Field>
             <Field label="Chain">
-              <select
-                style={inputStyle}
-                value={LAUNCHPAD_CHAINS.some((c) => c.chainId === Number(form.chain_id)) ? Number(form.chain_id) : 'custom'}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === 'custom') return;
-                  const cid = Number(val);
-                  set('chain_id', cid);
-                  setFactoryAddress(getFactoryForChain(cid));
-                }}
-              >
-                {!form.chain_id && <option value={0}>None (CEX / Off-chain)</option>}
-                {LAUNCHPAD_CHAINS.map((c) => (
-                  <option key={c.chainId} value={c.chainId}>
-                    {c.name} ({c.chainId}){c.factoryAddress ? '' : ' — no factory set'}
-                  </option>
-                ))}
-                {!LAUNCHPAD_CHAINS.some((c) => c.chainId === Number(form.chain_id)) && Number(form.chain_id) !== 0 && (
-                  <option value="custom">Custom ({form.chain_id})</option>
-                )}
-              </select>
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <select
+                  style={inputStyle}
+                  value={chains.some((c) => c.chainId === Number(form.chain_id)) ? Number(form.chain_id) : 'custom'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === 'custom') return;
+                    const cid = Number(val);
+                    set('chain_id', cid);
+                    setFactoryAddress(factoryForChain(cid));
+                  }}
+                >
+                  {!form.chain_id && <option value={0}>None (CEX / Off-chain)</option>}
+                  {chains.map((c) => (
+                    <option key={c.chainId} value={c.chainId}>
+                      {c.name} ({c.chainId}){c.factoryAddress ? '' : ' — no factory'}
+                    </option>
+                  ))}
+                  {!chains.some((c) => c.chainId === Number(form.chain_id)) && Number(form.chain_id) !== 0 && (
+                    <option value="custom">Custom ({form.chain_id})</option>
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setShowAddChain((v) => !v)}
+                  title="Add custom chain"
+                  style={{ padding: '0 0.65rem', borderRadius: '8px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                >
+                  + Chain
+                </button>
+              </div>
             </Field>
             <Field label="Sale contract"><input style={inputStyle} value={form.sale_contract} onChange={(e) => set('sale_contract', e.target.value)} /></Field>
             <Field label="Claim contract"><input style={inputStyle} value={form.claim_contract} onChange={(e) => set('claim_contract', e.target.value)} /></Field>
@@ -454,8 +560,7 @@ export default function LaunchpadPage() {
                     chain_id: nextChainId,
                   }));
                   if (mode === 'ONCHAIN') {
-                    const knownFactory = getFactoryForChain(nextChainId);
-                    if (knownFactory) setFactoryAddress(knownFactory);
+                    setFactoryAddress(factoryForChain(nextChainId));
                   }
                 }}
               >
