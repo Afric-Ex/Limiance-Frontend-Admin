@@ -62,7 +62,7 @@ if (typeof window !== 'undefined') {
 }
 
 export const DEFAULT_FACTORY_ADDRESS =
-  import.meta.env.VITE_LAUNCHPAD_FACTORY_ADDRESS || '';
+  import.meta.env.VITE_LAUNCHPAD_FACTORY_ADDRESS || '0x3F3a5473A518c76BACaBA591cB50880Ab599962c';
 
 export const ARC_LIM_TOKEN_ADDRESS =
   import.meta.env.VITE_LIM_TOKEN_ADDRESS || '0x586e856dF1EcA604F04606D98526E150A894a731';
