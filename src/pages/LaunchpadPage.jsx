@@ -3,7 +3,7 @@ import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from 'w
 import { isAddress, keccak256, parseEventLogs, parseUnits, stringToHex, zeroAddress } from 'viem';
 import { api } from '../api/client';
 import { ShimmerTableRows } from '../components/Shimmer';
-import { DEFAULT_FACTORY_ADDRESS, LAUNCHPAD_FACTORY_ABI } from '../lib/web3';
+import { DEFAULT_FACTORY_ADDRESS, LAUNCHPAD_CHAINS, LAUNCHPAD_FACTORY_ABI, getFactoryForChain } from '../lib/web3';
 import { Plus, Pencil, Trash2, RefreshCw, Rocket, Users, BarChart3, X } from 'lucide-react';
 
 const EMPTY_FORM = {
@@ -133,6 +133,8 @@ export default function LaunchpadPage() {
       end_time: toLocalInput(p.end_time),
       payment_assets: (p.payment_assets || []).map((a) => ({ ...a })),
     });
+    const knownFactory = getFactoryForChain(p.chain_id);
+    if (knownFactory) setFactoryAddress(knownFactory);
     setShowForm(true);
   };
 
@@ -411,7 +413,29 @@ export default function LaunchpadPage() {
             <Field label="Symbol"><input style={inputStyle} value={form.symbol} onChange={(e) => set('symbol', e.target.value)} /></Field>
             <Field label="Sale token address"><input style={inputStyle} value={form.sale_token_address} onChange={(e) => set('sale_token_address', e.target.value)} /></Field>
             <Field label="Treasury address"><input style={inputStyle} value={form.treasury_address} onChange={(e) => set('treasury_address', e.target.value)} /></Field>
-            <Field label="Chain ID"><input type="number" style={inputStyle} value={form.chain_id} onChange={(e) => set('chain_id', Number(e.target.value))} /></Field>
+            <Field label="Chain">
+              <select
+                style={inputStyle}
+                value={LAUNCHPAD_CHAINS.some((c) => c.chainId === Number(form.chain_id)) ? Number(form.chain_id) : 'custom'}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'custom') return;
+                  const cid = Number(val);
+                  set('chain_id', cid);
+                  setFactoryAddress(getFactoryForChain(cid));
+                }}
+              >
+                {!form.chain_id && <option value={0}>None (CEX / Off-chain)</option>}
+                {LAUNCHPAD_CHAINS.map((c) => (
+                  <option key={c.chainId} value={c.chainId}>
+                    {c.name} ({c.chainId}){c.factoryAddress ? '' : ' — no factory set'}
+                  </option>
+                ))}
+                {!LAUNCHPAD_CHAINS.some((c) => c.chainId === Number(form.chain_id)) && Number(form.chain_id) !== 0 && (
+                  <option value="custom">Custom ({form.chain_id})</option>
+                )}
+              </select>
+            </Field>
             <Field label="Sale contract"><input style={inputStyle} value={form.sale_contract} onChange={(e) => set('sale_contract', e.target.value)} /></Field>
             <Field label="Claim contract"><input style={inputStyle} value={form.claim_contract} onChange={(e) => set('claim_contract', e.target.value)} /></Field>
             <Field label="Escrow contract"><input style={inputStyle} value={form.escrow_contract} onChange={(e) => set('escrow_contract', e.target.value)} /></Field>
@@ -423,11 +447,16 @@ export default function LaunchpadPage() {
                 value={form.settlement_mode || 'CEX'}
                 onChange={(e) => {
                   const mode = e.target.value;
+                  const nextChainId = mode === 'ONCHAIN' && !form.chain_id ? 5042002 : form.chain_id;
                   setForm((f) => ({
                     ...f,
                     settlement_mode: mode,
-                    chain_id: mode === 'ONCHAIN' && !f.chain_id ? 5042002 : f.chain_id,
+                    chain_id: nextChainId,
                   }));
+                  if (mode === 'ONCHAIN') {
+                    const knownFactory = getFactoryForChain(nextChainId);
+                    if (knownFactory) setFactoryAddress(knownFactory);
+                  }
                 }}
               >
                 {SETTLEMENT_MODES.map((v) => <option key={v}>{v}</option>)}

@@ -67,6 +67,36 @@ export const DEFAULT_FACTORY_ADDRESS =
 export const ARC_LIM_TOKEN_ADDRESS =
   import.meta.env.VITE_LIM_TOKEN_ADDRESS || '0x586e856dF1EcA604F04606D98526E150A894a731';
 
+export const LAUNCHPAD_CHAINS = [
+  {
+    chainId: 5042002,
+    name: 'Arc Testnet',
+    factoryAddress: DEFAULT_FACTORY_ADDRESS,
+    limTokenAddress: ARC_LIM_TOKEN_ADDRESS,
+  },
+  {
+    chainId: 84532,
+    name: 'Base Sepolia',
+    factoryAddress: import.meta.env.VITE_FACTORY_BASE_SEPOLIA || '',
+    limTokenAddress: '',
+  },
+  {
+    chainId: 8453,
+    name: 'Base',
+    factoryAddress: import.meta.env.VITE_FACTORY_BASE || '',
+    limTokenAddress: '',
+  },
+  {
+    chainId: 1,
+    name: 'Ethereum',
+    factoryAddress: import.meta.env.VITE_FACTORY_ETHEREUM || '',
+    limTokenAddress: '',
+  },
+];
+
+export const getFactoryForChain = (chainId) =>
+  LAUNCHPAD_CHAINS.find((c) => c.chainId === Number(chainId))?.factoryAddress || '';
+
 export const LAUNCHPAD_FACTORY_ABI = [
   {
     type: 'function',
