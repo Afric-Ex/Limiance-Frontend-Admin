@@ -4,7 +4,7 @@ import { isAddress, keccak256, parseEventLogs, parseUnits, stringToHex, zeroAddr
 import { api } from '../api/client';
 import { ShimmerTableRows } from '../components/Shimmer';
 import { LAUNCHPAD_CHAINS, LAUNCHPAD_FACTORY_ABI } from '../lib/web3';
-import { Plus, Pencil, Trash2, RefreshCw, Rocket, Users, BarChart3, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, RefreshCw, Rocket, Users, BarChart3, X, Check, Ban } from 'lucide-react';
 
 const EMPTY_FORM = {
   id: '',
@@ -96,6 +96,7 @@ export default function LaunchpadPage() {
   const [wlUsers, setWlUsers] = useState('');
   const [wlTier, setWlTier] = useState('default');
   const [wlMax, setWlMax] = useState('0');
+  const [reviewFilter, setReviewFilter] = useState('ALL');
   const [chains, setChains] = useState(() => {
     try {
       const raw = localStorage.getItem('limiance_launchpad_chains_v1');
@@ -349,6 +350,26 @@ export default function LaunchpadPage() {
       await fetchProjects();
     } catch (err) {
       showToast(err.message || 'Failed to update status', 'error');
+    }
+  };
+
+  const reviewProject = async (project, reviewStatus) => {
+    const notes = window.prompt(
+      reviewStatus === 'REJECTED'
+        ? `Reason for rejecting ${project.name}:`
+        : `Optional approval notes for ${project.name}:`,
+      ''
+    );
+    if (notes === null) return;
+    try {
+      await api(`/api/launchpad/projects/${project.id}/review`, {
+        method: 'PATCH',
+        body: { review_status: reviewStatus, review_notes: notes },
+      });
+      showToast(`Application ${reviewStatus.toLowerCase()}`);
+      await fetchProjects();
+    } catch (err) {
+      showToast(err.message || 'Failed to update review status', 'error');
     }
   };
 
@@ -674,6 +695,31 @@ export default function LaunchpadPage() {
         </form>
       )}
 
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.9rem', flexWrap: 'wrap' }}>
+        {[
+          { key: 'ALL', label: `All (${projects.length})` },
+          { key: 'PENDING_REVIEW', label: `Pending Applications (${projects.filter((p) => p.review_status === 'PENDING_REVIEW').length})` },
+          { key: 'APPROVED', label: `Approved (${projects.filter((p) => !p.review_status || p.review_status === 'APPROVED').length})` },
+          { key: 'REJECTED', label: `Rejected (${projects.filter((p) => p.review_status === 'REJECTED').length})` },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setReviewFilter(tab.key)}
+            style={{
+              padding: '0.4rem 0.8rem',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              fontWeight: reviewFilter === tab.key ? 600 : 400,
+              background: reviewFilter === tab.key ? 'rgba(59,130,246,0.18)' : 'transparent',
+              border: '1px solid var(--border-color, rgba(255,255,255,0.1))',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div style={{ borderRadius: '12px', border: '1px solid var(--border-color, rgba(255,255,255,0.08))', overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
           <thead>
@@ -697,11 +743,24 @@ export default function LaunchpadPage() {
                 </td>
               </tr>
             ) : (
-              projects.map((p) => (
+              projects
+                .filter((p) => {
+                  if (reviewFilter === 'ALL') return true;
+                  const rs = p.review_status || 'APPROVED';
+                  return rs === reviewFilter;
+                })
+                .map((p) => (
                 <tr key={p.id} style={{ borderTop: '1px solid var(--border-color, rgba(255,255,255,0.06))' }}>
                   <td style={{ padding: '0.75rem 1rem' }}>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{p.symbol} · {p.slug}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                      {p.symbol} · {p.slug} · {p.settlement_mode || 'CEX'}
+                      {p.review_status && p.review_status !== 'APPROVED' && (
+                        <span style={{ marginLeft: '0.4rem', padding: '1px 6px', borderRadius: '4px', background: p.review_status === 'PENDING_REVIEW' ? 'rgba(245,158,11,0.2)' : 'rgba(239,68,68,0.2)', color: p.review_status === 'PENDING_REVIEW' ? '#fbbf24' : '#f87171' }}>
+                          {p.review_status}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td style={{ padding: '0.75rem 1rem', color: 'var(--text-secondary)' }}>{p.sale_type} / {p.allocation_mode}</td>
                   <td style={{ padding: '0.75rem 1rem' }}>
@@ -718,6 +777,12 @@ export default function LaunchpadPage() {
                     {p.start_time ? new Date(p.start_time).toLocaleDateString() : '—'} → {p.end_time ? new Date(p.end_time).toLocaleDateString() : '—'}
                   </td>
                   <td style={{ padding: '0.75rem 1rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {p.review_status === 'PENDING_REVIEW' && (
+                      <>
+                        <button title="Approve Application" onClick={() => reviewProject(p, 'APPROVED')} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer', color: '#34d399' }}><Check size={14} /></button>
+                        <button title="Reject Application" onClick={() => reviewProject(p, 'REJECTED')} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer', color: '#f87171' }}><Ban size={14} /></button>
+                      </>
+                    )}
                     <button title="Edit" onClick={() => openEdit(p)} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer' }}><Pencil size={14} /></button>
                     <button title="Whitelist" onClick={() => openWhitelist(p)} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer' }}><Users size={14} /></button>
                     <button title="Stats" onClick={() => openStats(p)} style={{ padding: '0.4rem', cursor: 'pointer' }}><BarChart3 size={14} /></button>
