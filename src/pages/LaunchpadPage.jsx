@@ -373,6 +373,16 @@ export default function LaunchpadPage() {
     }
   };
 
+  const settleProRata = async (project) => {
+    try {
+      await api(`/api/launchpad/projects/${project.id}/settle`, { method: 'POST' });
+      showToast(`Settled ${project.name} pro-rata allocations & excess refunds`);
+      await fetchProjects();
+    } catch (err) {
+      showToast(err.message || 'Failed to settle pro-rata', 'error');
+    }
+  };
+
   const togglePublished = async (project) => {
     const next = !project.is_published;
     try {
@@ -782,6 +792,15 @@ export default function LaunchpadPage() {
                         <button title="Approve Application" onClick={() => reviewProject(p, 'APPROVED')} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer', color: '#34d399' }}><Check size={14} /></button>
                         <button title="Reject Application" onClick={() => reviewProject(p, 'REJECTED')} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer', color: '#f87171' }}><Ban size={14} /></button>
                       </>
+                    )}
+                    {p.settlement_mode !== 'ONCHAIN' && p.allocation_mode === 'PRO_RATA' && (p.status === 'ACTIVE' || p.status === 'ENDED') && (
+                      <button
+                        title="Settle Pro-Rata & Refund Excess"
+                        onClick={() => settleProRata(p)}
+                        style={{ marginRight: '0.35rem', padding: '0.3rem 0.55rem', cursor: 'pointer', fontSize: '0.75rem', borderRadius: '6px' }}
+                      >
+                        Settle
+                      </button>
                     )}
                     <button title="Edit" onClick={() => openEdit(p)} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer' }}><Pencil size={14} /></button>
                     <button title="Whitelist" onClick={() => openWhitelist(p)} style={{ marginRight: '0.35rem', padding: '0.4rem', cursor: 'pointer' }}><Users size={14} /></button>
