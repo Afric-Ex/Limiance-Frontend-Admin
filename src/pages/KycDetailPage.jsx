@@ -332,6 +332,14 @@ export default function KycDetailPage() {
                           <span className="kyc-info-label">Verification Level</span>
                           <span className="kyc-info-value">{applicantData.review?.levelName || '—'}</span>
                         </div>
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Applicant Created</span>
+                          <span className="kyc-info-value">{applicantData.createdAt ? new Date(applicantData.createdAt).toLocaleString() : '—'}</span>
+                        </div>
+                        <div className="kyc-info-item">
+                          <span className="kyc-info-label">Review Date</span>
+                          <span className="kyc-info-value">{applicantData.review?.reviewDate ? new Date(applicantData.review.reviewDate).toLocaleString() : '—'}</span>
+                        </div>
                         {(applicantData.review?.reviewResult?.rejectLabels?.length > 0 || applicantData.review?.reviewResult?.moderationComment) && (
                           <div className="kyc-info-item" style={{ gridColumn: 'span 2' }}>
                             <span className="kyc-info-label">Sumsub Review Notes</span>
@@ -373,6 +381,7 @@ export default function KycDetailPage() {
                                 <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
                                   Country: {doc.country || 'N/A'}
                                   {doc.number ? ` · No: ${doc.number}` : ''}
+                                  {doc.issuedDate ? ` · Issued: ${doc.issuedDate}` : ''}
                                   {doc.validUntil ? ` · Exp: ${doc.validUntil}` : ''}
                                   {` · Status: ${doc.docStatus || doc.reviewResult?.reviewAnswer || 'UNREVIEWED'}`}
                                 </div>

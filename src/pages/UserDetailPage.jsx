@@ -63,6 +63,13 @@ export default function UserDetailPage() {
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
 
+  // User KYC / Sumsub State
+  const [kycLoading, setKycLoading] = useState(false);
+  const [kycDocs, setKycDocs] = useState(null);
+  const [kycApplicant, setKycApplicant] = useState(null);
+  const [kycImageUrl, setKycImageUrl] = useState(null);
+  const [kycImageLoading, setKycImageLoading] = useState(false);
+
   // KYC Override Form State
   const [newKycStatus, setNewKycStatus] = useState("UNVERIFIED");
   const [newKycTier, setNewKycTier] = useState(0);
@@ -135,8 +142,51 @@ export default function UserDetailPage() {
       fetchUserLoginLogs(selectedUser.id);
     } else if (activeTab === "settings") {
       fetchUserSettings(selectedUser.id);
+    } else if (activeTab === "kyc") {
+      fetchUserKyc(selectedUser.id);
     }
   }, [activeTab, selectedUser?.id, tradesPage]);
+
+  const fetchUserKyc = async (userId) => {
+    setKycLoading(true);
+    try {
+      const docs = await api(`/api/users/${encodeURIComponent(userId)}/kyc-documents`);
+      setKycDocs(docs);
+      const appId = docs?.applicant_id || selectedUser?.applicant_id;
+      if (appId) {
+        try {
+          const app = await api(`/api/kyc/applicant/${encodeURIComponent(appId)}`);
+          setKycApplicant(app);
+        } catch {
+          setKycApplicant(null);
+        }
+      }
+    } catch {
+      setKycDocs(null);
+      setKycApplicant(null);
+    } finally {
+      setKycLoading(false);
+    }
+  };
+
+  const viewKycImage = async (userId, imageId) => {
+    setKycImageLoading(true);
+    try {
+      const baseURL = import.meta.env.VITE_API_BASE_URL || "";
+      const token = localStorage.getItem("admin_token");
+      const resp = await fetch(`${baseURL}/api/users/${encodeURIComponent(userId)}/kyc-documents/${encodeURIComponent(imageId)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      if (kycImageUrl) URL.revokeObjectURL(kycImageUrl);
+      setKycImageUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      showToast(err.message || "Failed to load Sumsub image", "error");
+    } finally {
+      setKycImageLoading(false);
+    }
+  };
 
   const fetchUserWallets = async (userId) => {
     setWalletsLoading(true);
@@ -496,6 +546,7 @@ export default function UserDetailPage() {
                 { id: 'apikeys', label: 'API Keys', icon: Key },
                 { id: 'logs', label: 'Sign-In Logs', icon: Clock },
                 { id: 'settings', label: 'Preferences & Settings', icon: Sliders },
+                { id: 'kyc', label: 'KYC & Sumsub', icon: Shield },
               ].map((t) => {
                 const Icon = t.icon;
                 const active = activeTab === t.id;
@@ -1505,13 +1556,13 @@ export default function UserDetailPage() {
                         {/* Trade Fee Deduction Options */}
                         <div style={{ background: 'var(--bg-surface)', borderRadius: '12px', border: '1px solid var(--border-subtle)', padding: '20px' }}>
                           <h4 style={{ margin: '0 0 14px', fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <Shield size={16} style={{ color: 'var(--success-text)' }} /> Fee Deductions (BNB Discount)
+                            <Shield size={16} style={{ color: 'var(--success-text)' }} /> Fee Deductions (LIM Discount)
                           </h4>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {[
-                              { key: 'useBNBToPayFees', label: 'Use BNB to Pay Spot Fees (25% discount)' },
-                              { key: 'useBNBToPayMarginFees', label: 'Use BNB for Margin Interest Fees' },
-                              { key: 'useBNBToPayFuturesFees', label: 'Use BNB for Futures Trading Fees (10% discount)' },
+                              { key: 'useBNBToPayFees', label: 'Use LIM to Pay Spot Fees (25% discount)' },
+                              { key: 'useBNBToPayMarginFees', label: 'Use LIM for Margin Interest Fees' },
+                              { key: 'useBNBToPayFuturesFees', label: 'Use LIM for Futures Trading Fees (10% discount)' },
                             ].map((item) => (
                               <label key={item.key} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)', cursor: 'pointer' }}>
                                 <input
@@ -1555,6 +1606,94 @@ export default function UserDetailPage() {
                         </button>
                       </div>
                     </form>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 8: KYC & Sumsub */}
+              {activeTab === 'kyc' && (
+                <div style={{ padding: '24px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                        Sumsub KYC &amp; Identity Data
+                      </h3>
+                      <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
+                        Collected applicant details, review status/dates, and submitted identity documents with expiry dates.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => fetchUserKyc(selectedUser.id)}
+                      disabled={kycLoading}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', cursor: 'pointer' }}
+                    >
+                      <RefreshCw size={14} /> Refresh
+                    </button>
+                  </div>
+
+                  {kycLoading ? (
+                    <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Loading Sumsub data...</div>
+                  ) : !kycApplicant && !(kycDocs?.documents?.length > 0) ? (
+                    <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)', border: '1px dashed var(--border-subtle)', borderRadius: '10px' }}>
+                      No Sumsub applicant record or documents found for this user yet.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                      {kycApplicant && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Applicant ID</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{kycApplicant.id || '—'}</div></div>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Legal Name</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{[kycApplicant.info?.firstName, kycApplicant.info?.middleName, kycApplicant.info?.lastName].filter(Boolean).join(' ') || '—'}</div></div>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Date of Birth</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{kycApplicant.info?.dob || '—'}</div></div>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Nationality / Country</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{[kycApplicant.info?.nationality, kycApplicant.info?.country].filter(Boolean).join(' / ') || '—'}</div></div>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Review Status</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{kycApplicant.review?.reviewStatus || '—'}{kycApplicant.review?.reviewResult?.reviewAnswer ? ` (${kycApplicant.review.reviewResult.reviewAnswer})` : ''}</div></div>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Level</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{kycApplicant.review?.levelName || '—'}</div></div>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Created Date</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{kycApplicant.createdAt ? new Date(kycApplicant.createdAt).toLocaleString() : '—'}</div></div>
+                          <div><div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Review Date</div><div style={{ fontSize: '13px', fontWeight: 600 }}>{kycApplicant.review?.reviewDate ? new Date(kycApplicant.review.reviewDate).toLocaleString() : '—'}</div></div>
+                        </div>
+                      )}
+
+                      {kycDocs?.documents?.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          {kycDocs.documents.map((doc, idx) => {
+                            const imgs = Array.isArray(doc.imageIds) && doc.imageIds.length > 0 ? doc.imageIds : doc.imageId ? [doc.imageId] : [];
+                            return (
+                              <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '14px 16px', borderRadius: '10px', border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}>
+                                <div>
+                                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                                    {doc.idDocType || doc.type || 'DOCUMENT'}{doc.idDocSubType ? ` · ${doc.idDocSubType}` : ''}
+                                  </div>
+                                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
+                                    Country: {doc.country || 'N/A'}
+                                    {doc.number ? ` · No: ${doc.number}` : ''}
+                                    {doc.issuedDate ? ` · Issued: ${doc.issuedDate}` : ''}
+                                    {doc.validUntil ? ` · Expiry: ${doc.validUntil}` : ''}
+                                    {` · Status: ${doc.docStatus || doc.reviewResult?.reviewAnswer || 'UNREVIEWED'}`}
+                                  </div>
+                                </div>
+                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                  {imgs.map((imgId) => (
+                                    <button
+                                      key={imgId}
+                                      onClick={() => viewKycImage(selectedUser.id, imgId)}
+                                      disabled={kycImageLoading}
+                                      style={{ padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '12px' }}
+                                    >
+                                      {kycImageLoading ? 'Loading…' : `View Image #${imgId}`}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {kycImageUrl && (
+                    <div onClick={() => { URL.revokeObjectURL(kycImageUrl); setKycImageUrl(null); }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
+                      <img src={kycImageUrl} alt="KYC Document" style={{ maxWidth: '90vw', maxHeight: '85vh', borderRadius: '10px' }} />
+                    </div>
                   )}
                 </div>
               )}
