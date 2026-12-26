@@ -49,9 +49,10 @@ export default function LoginPage() {
             Limiance Protocol • Core Ops
           </div>
           <img
-            src={theme === 'light' ? '/logo-dark.png' : '/logo.png'}
+            src="/limiance-wordmark.png"
             alt="Limiance"
             className="logo-icon"
+            style={{ height: '36px', width: 'auto', objectFit: 'contain' }}
           />
           <h1>Admin Console</h1>
           <p>Sign in to access privileged exchange operations</p>

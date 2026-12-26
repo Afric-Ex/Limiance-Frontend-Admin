@@ -86,10 +86,10 @@ export default function AdminLayout() {
       <aside className="sidebar" aria-hidden={!sidebarOpen}>
         <div className="sidebar-header">
           <img
-            src={theme === 'light' ? '/logo-dark.png' : '/logo.png'}
+            src="/limiance-wordmark.png"
             alt="Limiance Logo"
             className="logo-icon"
-            style={{ height: '32px', objectFit: 'contain' }}
+            style={{ height: '32px', width: 'auto', objectFit: 'contain' }}
             onError={(e) => {
               e.target.style.display = 'none';
             }}
