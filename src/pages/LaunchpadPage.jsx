@@ -131,12 +131,13 @@ export default function LaunchpadPage() {
   const [deployingOnChain, setDeployingOnChain] = useState(false);
 
   const factoryForChain = (cid) => chains.find((c) => c.chainId === Number(cid))?.factoryAddress || '';
-  const saveChainConfig = (chainIdNum, name, addr) => {
+  const saveChainConfig = async (chainIdNum, name, addr, rpcUrl) => {
+    const existing = chains.find((c) => c.chainId === chainIdNum);
     setChains((prev) => {
       const exists = prev.some((c) => c.chainId === chainIdNum);
       const next = exists
-        ? prev.map((c) => (c.chainId === chainIdNum ? { ...c, name: name || c.name, factoryAddress: addr } : c))
-        : [...prev, { chainId: chainIdNum, name: name || `Chain ${chainIdNum}`, factoryAddress: addr }];
+        ? prev.map((c) => (c.chainId === chainIdNum ? { ...c, name: name || c.name, factoryAddress: addr, rpcUrl: rpcUrl || c.rpcUrl } : c))
+        : [...prev, { chainId: chainIdNum, name: name || `Chain ${chainIdNum}`, factoryAddress: addr, rpcUrl: rpcUrl || '' }];
       try {
         localStorage.setItem('limiance_launchpad_chains_v1', JSON.stringify(next));
       } catch {
@@ -144,6 +145,44 @@ export default function LaunchpadPage() {
       }
       return next;
     });
+
+    if (existing?.canonicalName && existing?.endpoints && Object.keys(existing.endpoints).length > 0) {
+      try {
+        await api(`/api/rpcs/${encodeURIComponent(existing.canonicalName)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            chainId: chainIdNum,
+            kind: existing.kind || 'evm',
+            nativeSymbol: existing.nativeSymbol || '',
+            decimals: existing.decimals || 18,
+            confirmations: existing.confirmations || 1,
+            isActive: existing.isActive !== false,
+            aliases: existing.aliases || [],
+            endpoints: existing.endpoints,
+            launchpadFactory: addr,
+          }),
+        });
+      } catch {
+        // local state updated even if backend RPC config patch fails
+      }
+    } else if (rpcUrl && /^https?:\/\//i.test(rpcUrl)) {
+      const canonicalName = (name || `chain-${chainIdNum}`).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+      try {
+        await api('/api/rpcs', {
+          method: 'POST',
+          body: JSON.stringify({
+            canonicalName,
+            chainId: chainIdNum,
+            kind: 'evm',
+            isActive: true,
+            endpoints: { http: rpcUrl },
+            launchpadFactory: addr,
+          }),
+        });
+      } catch {
+        // best-effort persistence
+      }
+    }
   };
 
   const { isConnected, chainId: walletChainId } = useAccount();
@@ -182,11 +221,19 @@ export default function LaunchpadPage() {
             const cid = Number(r.chainId || r.chain_id);
             const existing = map.get(cid);
             const label = r.canonicalName || r.canonical_name || r.name || `Chain ${cid}`;
-            const rpcUrl = r.rpcUrl || r.rpc_url || r.url || existing?.rpcUrl || '';
+            const rpcUrl = r.rpcUrl || r.rpc_url || r.url || r.endpoints?.http || r.endpoints?.https || existing?.rpcUrl || '';
             map.set(cid, {
               chainId: cid,
               name: existing?.name || label,
-              factoryAddress: existing?.factoryAddress || '',
+              canonicalName: r.canonicalName || r.canonical_name || existing?.canonicalName || '',
+              kind: r.kind || existing?.kind || 'evm',
+              nativeSymbol: r.nativeSymbol || existing?.nativeSymbol || '',
+              decimals: r.decimals || existing?.decimals || 18,
+              confirmations: r.confirmations || existing?.confirmations || 1,
+              isActive: r.isActive !== false,
+              aliases: r.aliases || existing?.aliases || [],
+              endpoints: r.endpoints || existing?.endpoints || null,
+              factoryAddress: r.launchpadFactory || existing?.factoryAddress || '',
               rpcUrl,
             });
           }
