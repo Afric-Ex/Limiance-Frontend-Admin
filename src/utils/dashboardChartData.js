@@ -78,8 +78,7 @@ export function formatKycTierData(metrics) {
   return [
     { label: 'Tier 0 - Unverified', value: parseInt(breakdown[0] ?? breakdown['0'] ?? 0, 10) || 0, color: '#6B7280' },
     { label: 'Tier 1 - Basic', value: parseInt(breakdown[1] ?? breakdown['1'] ?? 0, 10) || 0, color: '#D97706' },
-    { label: 'Tier 2 - Verified ID', value: parseInt(breakdown[2] ?? breakdown['2'] ?? 0, 10) || 0, color: '#059669' },
-    { label: 'Tier 3 - Enhanced/VIP', value: parseInt(breakdown[3] ?? breakdown['3'] ?? 0, 10) || 0, color: '#2563EB' },
+    { label: 'Tier 2 - Enhanced', value: parseInt(breakdown[2] ?? breakdown['2'] ?? 0, 10) || 0, color: '#059669' },
   ];
 }
 
