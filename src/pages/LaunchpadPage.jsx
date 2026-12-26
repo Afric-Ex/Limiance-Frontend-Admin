@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi';
-import { isAddress, keccak256, parseEventLogs, parseUnits, stringToHex, zeroAddress } from 'viem';
+import { createPublicClient, custom, http, isAddress, keccak256, parseEventLogs, parseUnits, stringToHex, zeroAddress } from 'viem';
 import { api } from '../api/client';
 import { ShimmerTableRows } from '../components/Shimmer';
 import { LAUNCHPAD_CHAINS, LAUNCHPAD_FACTORY_ABI } from '../lib/web3';
@@ -182,10 +182,12 @@ export default function LaunchpadPage() {
             const cid = Number(r.chainId || r.chain_id);
             const existing = map.get(cid);
             const label = r.canonicalName || r.canonical_name || r.name || `Chain ${cid}`;
+            const rpcUrl = r.rpcUrl || r.rpc_url || r.url || existing?.rpcUrl || '';
             map.set(cid, {
               chainId: cid,
               name: existing?.name || label,
               factoryAddress: existing?.factoryAddress || '',
+              rpcUrl,
             });
           }
           return Array.from(map.values());
@@ -271,7 +273,19 @@ export default function LaunchpadPage() {
         ],
       });
 
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      const chainCfg = chains.find((c) => c.chainId === targetChainId);
+      const client =
+        publicClient ||
+        (chainCfg?.rpcUrl
+          ? createPublicClient({ transport: http(chainCfg.rpcUrl) })
+          : typeof window !== 'undefined' && window.ethereum
+            ? createPublicClient({ transport: custom(window.ethereum) })
+            : null);
+      if (!client) {
+        throw new Error(`No RPC client available for chain ${targetChainId}`);
+      }
+
+      const receipt = await client.waitForTransactionReceipt({ hash });
       const created = parseEventLogs({
         abi: LAUNCHPAD_FACTORY_ABI,
         logs: receipt.logs,
@@ -299,7 +313,7 @@ export default function LaunchpadPage() {
             chainId: targetChainId,
             args: [idBytes32, asset.address, BigInt(asset.rate)],
           });
-          await publicClient.waitForTransactionReceipt({ hash: assetHash });
+          await client.waitForTransactionReceipt({ hash: assetHash });
         }
       }
       showToast('On-chain contracts deployed and auto-filled');
