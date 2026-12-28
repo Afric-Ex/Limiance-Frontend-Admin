@@ -23,6 +23,8 @@ export default function FeeTiersPage() {
   const [listedPairs, setListedPairs] = useState([]);
   const [customFeeName, setCustomFeeName] = useState('');
   const [kycLimits, setKycLimits] = useState([]);
+  const [fiatDepositFeePct, setFiatDepositFeePct] = useState('0');
+  const [savingFiatFee, setSavingFiatFee] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
@@ -65,11 +67,12 @@ export default function FeeTiersPage() {
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [tierRes, feeRes, kycRes, pairRes] = await Promise.allSettled([
+      const [tierRes, feeRes, kycRes, pairRes, fiatFeeRes] = await Promise.allSettled([
         api('/api/fee-tiers'),
         api('/api/fees'),
         api('/api/kyc-limits'),
         api('/api/pairs'),
+        api('/api/fees/fiat-deposit'),
       ]);
 
       if (tierRes.status === 'fulfilled') {
@@ -88,6 +91,9 @@ export default function FeeTiersPage() {
         const d = pairRes.value;
         const rows = Array.isArray(d) ? d : d?.pairs || d?.data || [];
         setListedPairs(rows.map((p) => p.symbol || `${p.base_asset || p.base}/${p.quote_asset || p.quote}`).filter(Boolean));
+      }
+      if (fiatFeeRes.status === 'fulfilled') {
+        setFiatDepositFeePct(String(fiatFeeRes.value?.percentage ?? '0'));
       }
     } catch (err) {
       console.error(err);
@@ -541,6 +547,44 @@ export default function FeeTiersPage() {
         >
           <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-subtle)', fontSize: '12px', color: 'var(--text-secondary)', background: 'var(--bg-surface)' }}>
             Per-pair <strong>trading execution fees</strong> (Spot/Margin maker & taker, Futures maker & taker) are configured on <strong>Trading Pairs</strong> and <strong>Derivatives</strong> pages. Use this section only for service-level fees (withdrawal, P2P, conversion, funding, margin liquidation, etc.).
+          </div>
+          <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <div>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>Fiat Deposit Fee (%)</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Enforced on fiat deposits only (on-chain crypto deposits remain 0%).</div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                max="99.99"
+                value={fiatDepositFeePct}
+                onChange={(e) => setFiatDepositFeePct(e.target.value)}
+                style={{ width: '110px', padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px' }}
+              />
+              <button
+                type="button"
+                disabled={savingFiatFee}
+                onClick={async () => {
+                  setSavingFiatFee(true);
+                  try {
+                    await api('/api/fees/fiat-deposit', {
+                      method: 'PUT',
+                      body: JSON.stringify({ percentage: String(fiatDepositFeePct || '0') }),
+                    });
+                    showToast('Fiat deposit fee updated');
+                  } catch (err) {
+                    showToast(err?.message || 'Failed to update fiat deposit fee', 'error');
+                  } finally {
+                    setSavingFiatFee(false);
+                  }
+                }}
+                style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: 'var(--primary-solid)', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                {savingFiatFee ? 'Saving...' : 'Save'}
+              </button>
+            </div>
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
