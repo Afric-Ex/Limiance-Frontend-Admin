@@ -1115,50 +1115,6 @@ export default function TokensPage() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 600 }}>
-                    Minimum Deposit Limit
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="0"
-                    value={formData.min_deposit}
-                    onChange={(e) => setFormData({ ...formData, min_deposit: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '9px 12px',
-                      background: 'var(--bg-surface)',
-                      border: '1px solid var(--border)',
-                      borderRadius: '6px',
-                      color: 'var(--text-primary)',
-                      fontSize: '13px',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 600 }}>
-                    Minimum Withdrawal Limit
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="0"
-                    value={formData.min_withdrawal}
-                    onChange={(e) => setFormData({ ...formData, min_withdrawal: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '9px 12px',
-                      background: 'var(--bg-surface)',
-                      border: '1px solid var(--border)',
-                      borderRadius: '6px',
-                      color: 'var(--text-primary)',
-                      fontSize: '13px',
-                    }}
-                  />
-                </div>
-              </div>
-
               <div>
                 <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 600 }}>
                   Logo Icon URL

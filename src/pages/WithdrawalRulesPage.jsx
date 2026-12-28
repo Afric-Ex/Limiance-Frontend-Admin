@@ -153,8 +153,8 @@ export default function WithdrawalRulesPage() {
       setAssetLimits((prev) => ({
         asset: limitData.asset || asset,
         max_single: limitData.max_single || '',
-        daily_limit: limitData.daily_limit || '',
-        max_withdrawal: limitData.max_withdrawal || '',
+        daily_limit: limitData.daily_limit || limitData.max_withdrawal || '',
+        max_withdrawal: limitData.max_withdrawal || limitData.daily_limit || '',
         min_withdrawal: prev.min_withdrawal || tokenData?.min_withdrawal || '',
         min_deposit: prev.min_deposit || tokenData?.min_deposit || '',
         fee: feeData?.fixed_amount || '',
@@ -240,28 +240,32 @@ export default function WithdrawalRulesPage() {
 
     const asset = assetLimits.asset.toUpperCase();
 
-    // Invariant: Max Withdrawal cannot exceed the Manual Approval Threshold (USD)
-    // When price is known or direct comparison applies
-    const maxWithdrawalNum = parseFloat(assetLimits.max_withdrawal);
+    // Invariant: Per-asset USD limits cannot exceed the Manual Approval Threshold (USD)
+    const dailyLimitNum = parseFloat(assetLimits.daily_limit);
+    const maxSingleNum = parseFloat(assetLimits.max_single);
     const thresholdNum = parseFloat(threshold);
-    if (!isNaN(maxWithdrawalNum) && !isNaN(thresholdNum) && thresholdNum > 0) {
-      // If asset is USDT/USDC/USD or direct value >= threshold
-      if ((asset === 'USDT' || asset === 'USDC' || asset === 'USD') && maxWithdrawalNum > thresholdNum) {
-        showToast(`Max withdrawal (${maxWithdrawalNum} ${asset}) cannot exceed the manual approval threshold ($${thresholdNum})`, 'error');
+    if (!isNaN(thresholdNum) && thresholdNum > 0) {
+      if (!isNaN(dailyLimitNum) && dailyLimitNum > thresholdNum) {
+        showToast(`24h Rolling Limit ($${dailyLimitNum} USD) cannot exceed the manual approval threshold ($${thresholdNum})`, 'error');
+        setSavingAssetLimits(false);
+        return;
+      }
+      if (!isNaN(maxSingleNum) && maxSingleNum > thresholdNum) {
+        showToast(`Max Single Withdrawal ($${maxSingleNum} USD) cannot exceed the manual approval threshold ($${thresholdNum})`, 'error');
         setSavingAssetLimits(false);
         return;
       }
     }
 
     try {
-      // 1. Save Redis limits (max_single, daily_limit, max_withdrawal)
+      // 1. Save Redis limits (max_single, unified 24h daily_limit & max_withdrawal in USD)
       await api('/api/withdrawal-limits', {
         method: 'PUT',
         body: {
           asset,
           max_single: assetLimits.max_single,
           daily_limit: assetLimits.daily_limit,
-          max_withdrawal: assetLimits.max_withdrawal,
+          max_withdrawal: assetLimits.daily_limit,
         },
       });
 
@@ -685,100 +689,8 @@ export default function WithdrawalRulesPage() {
               Per-Asset Rules & Limits
             </h3>
             <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--text-tertiary)' }}>
-              Configure withdrawal fees, minimum deposit/withdrawal sizes, transaction limits, and 24-hour rolling velocity caps
+              Configure withdrawal fees, minimum deposit/withdrawal sizes, transaction limits, and 24-hour rolling velocity caps in USD
             </p>
-          </div>
-        </div>
-
-        {/* Asset Selector Dropdown List */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '16px',
-            marginBottom: '24px',
-            background: 'var(--overlay-1)',
-            border: '1px solid var(--border-subtle)',
-            padding: '16px 20px',
-            borderRadius: '10px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ flex: '1 1 320px', maxWidth: '480px' }}>
-            <label
-              htmlFor="asset-select-dropdown"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '12px',
-                color: 'var(--text-secondary)',
-                marginBottom: '8px',
-                fontWeight: 600,
-              }}
-            >
-              <Coins size={14} style={{ color: "var(--info-text)" }} /> Select Asset / Token
-            </label>
-            <div style={{ position: 'relative' }}>
-              <select
-                id="asset-select-dropdown"
-                value={selectedAsset}
-                onChange={(e) => handleAssetSelect(e.target.value)}
-                disabled={loadingTokens}
-                style={{
-                  width: '100%',
-                  padding: '11px 36px 11px 14px',
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--info-border)',
-                  borderRadius: '8px',
-                  color: 'var(--text-primary)',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '14px',
-                  fontWeight: 600,
-                  outline: 'none',
-                  cursor: 'pointer',
-                  appearance: 'none',
-                  WebkitAppearance: 'none',
-                }}
-              >
-                {tokensList.length === 0 ? (
-                  <option value={selectedAsset}>{selectedAsset} {loadingTokens ? '(Loading tokens...)' : ''}</option>
-                ) : (
-                  tokensList.map((tok) => (
-                    <option key={tok.symbol} value={tok.symbol} style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>
-                      {tok.symbol} — {tok.name} {tok.blockchain ? `(${tok.blockchain})` : ''}
-                    </option>
-                  ))
-                )}
-              </select>
-              <ChevronDown
-                size={16}
-                
-                style={{
-                  color: "var(--text-tertiary)", position: 'absolute',
-                  right: '12px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  pointerEvents: 'none',
-                }}
-              />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', alignSelf: 'flex-end', marginBottom: '2px' }}>
-            <span
-              style={{
-                fontSize: '12px',
-                color: 'var(--text-secondary)',
-                background: 'var(--overlay-2)',
-                border: '1px solid var(--border)',
-                padding: '9px 14px',
-                borderRadius: '8px',
-                fontWeight: 500,
-              }}
-            >
-              {loadingTokens ? 'Loading listed tokens...' : `${tokensList.length} tokens loaded from system`}
-            </span>
           </div>
         </div>
 
@@ -841,11 +753,11 @@ export default function WithdrawalRulesPage() {
 
             <div>
               <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                Withdrawal Fee ({assetLimits.asset})
+                Withdrawal Fee (USD)
               </label>
               <input
                 type="text"
-                placeholder="e.g. 0.0005 (fixed fee)"
+                placeholder="e.g. 1.50 (fixed USD fee)"
                 value={assetLimits.fee}
                 onChange={(e) => setAssetLimits({ ...assetLimits, fee: e.target.value })}
                 style={{
@@ -861,17 +773,17 @@ export default function WithdrawalRulesPage() {
                 }}
               />
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                Fixed fee deducted per withdrawal
+                Fixed fee in USD deducted per withdrawal
               </span>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                Deposit Min ({assetLimits.asset})
+                Deposit Min (USD)
               </label>
               <input
                 type="text"
-                placeholder="e.g. 0.001"
+                placeholder="e.g. 5.00"
                 value={assetLimits.min_deposit}
                 onChange={(e) => setAssetLimits({ ...assetLimits, min_deposit: e.target.value })}
                 style={{
@@ -887,17 +799,17 @@ export default function WithdrawalRulesPage() {
                 }}
               />
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                Deposits below this will be rejected
+                Deposits below this USD value will be rejected
               </span>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                Withdrawal Min ({assetLimits.asset})
+                Withdrawal Min (USD)
               </label>
               <input
                 type="text"
-                placeholder="e.g. 0.002"
+                placeholder="e.g. 10.00"
                 value={assetLimits.min_withdrawal}
                 onChange={(e) => setAssetLimits({ ...assetLimits, min_withdrawal: e.target.value })}
                 style={{
@@ -913,17 +825,17 @@ export default function WithdrawalRulesPage() {
                 }}
               />
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                Minimum single withdrawal allowed
+                Minimum single withdrawal allowed (USD)
               </span>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                Max Single Withdrawal ({assetLimits.asset})
+                Max Single Withdrawal (USD)
               </label>
               <input
                 type="text"
-                placeholder="e.g. 5.0 (leave blank for unlimited)"
+                placeholder="e.g. 1000 (leave blank for unlimited)"
                 value={assetLimits.max_single}
                 onChange={(e) => setAssetLimits({ ...assetLimits, max_single: e.target.value })}
                 style={{
@@ -939,19 +851,19 @@ export default function WithdrawalRulesPage() {
                 }}
               />
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                Cap per individual transaction
+                Cap per individual transaction in USD
               </span>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                Withdrawal Max ({assetLimits.asset})
+                24h Rolling Withdrawal Limit (USD)
               </label>
               <input
                 type="text"
-                placeholder={`e.g. ${threshold || '10000'}`}
-                value={assetLimits.max_withdrawal}
-                onChange={(e) => setAssetLimits({ ...assetLimits, max_withdrawal: e.target.value })}
+                placeholder={`e.g. ${threshold || '10000'} (leave blank for unlimited)`}
+                value={assetLimits.daily_limit}
+                onChange={(e) => setAssetLimits({ ...assetLimits, daily_limit: e.target.value, max_withdrawal: e.target.value })}
                 style={{
                   width: '100%',
                   padding: '10px 12px',
@@ -965,33 +877,7 @@ export default function WithdrawalRulesPage() {
                 }}
               />
               <span style={{ fontSize: '11px', color: 'var(--warning-text)', marginTop: '4px', display: 'block' }}>
-                Ceiling (≤ Manual Approval Threshold: ${threshold || '0'})
-              </span>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                Daily Rolling Limit ({assetLimits.asset})
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. 20.0 (leave blank for unlimited)"
-                value={assetLimits.daily_limit}
-                onChange={(e) => setAssetLimits({ ...assetLimits, daily_limit: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-medium)',
-                  borderRadius: '8px',
-                  color: 'var(--text-primary)',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '14px',
-                  outline: 'none',
-                }}
-              />
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                24-hour total rolling withdrawal cap
+                Max USD withdrawal on {assetLimits.asset} in a 24h rolling window (≤ Manual Approval Threshold: ${threshold || '0'})
               </span>
             </div>
           </div>
