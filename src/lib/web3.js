@@ -57,6 +57,8 @@ if (typeof window !== 'undefined') {
     },
     features: {
       analytics: false,
+      email: false,
+      socials: false,
     },
   });
 }
