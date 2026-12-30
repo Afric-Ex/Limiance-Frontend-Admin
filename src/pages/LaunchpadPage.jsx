@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi';
 import { createPublicClient, custom, http, isAddress, keccak256, parseEventLogs, parseUnits, stringToHex, zeroAddress } from 'viem';
 import { api } from '../api/client';
+import { COUNTRIES } from '../lib/countries';
 import { ShimmerTableRows } from '../components/Shimmer';
 import { LAUNCHPAD_CHAINS, LAUNCHPAD_FACTORY_ABI } from '../lib/web3';
 import { Plus, Pencil, Trash2, RefreshCw, Rocket, Users, BarChart3, X, Check, Ban } from 'lucide-react';
@@ -80,6 +81,163 @@ function Field({ label, children, wide }) {
       <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{label}</span>
       {children}
     </label>
+  );
+}
+
+const parseJsonArray = (raw) => {
+  if (!raw || typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+function CountryMultiSelect({ label, value, onChange, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const selected = String(value || '')
+    .split(',')
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+
+  const toggle = (code) => {
+    const exists = selected.includes(code);
+    const next = exists ? selected.filter((c) => c !== code) : [...selected, code];
+    onChange(next.join(','));
+  };
+
+  const filtered = COUNTRIES.filter((c) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
+  });
+
+  const nameFor = (code) => COUNTRIES.find((c) => c.code === code)?.name || code;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', position: 'relative' }}>
+      <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{label}</span>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        style={{
+          ...inputStyle,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          textAlign: 'left',
+          cursor: 'pointer',
+          minHeight: '38px',
+        }}
+      >
+        <span style={{ color: selected.length ? 'var(--text-primary)' : 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {selected.length ? `${selected.length} selected (${selected.join(', ')})` : (placeholder || 'Select countries…')}
+        </span>
+        <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginLeft: '8px' }}>{open ? '▲' : '▼'}</span>
+      </button>
+
+      {selected.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px' }}>
+          {selected.map((code) => (
+            <span
+              key={code}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '2px 6px',
+                borderRadius: '6px',
+                fontSize: '0.7rem',
+                background: 'rgba(255,255,255,0.08)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {nameFor(code)} ({code})
+              <button
+                type="button"
+                onClick={() => toggle(code)}
+                style={{ cursor: 'pointer', background: 'none', border: 'none', color: 'var(--text-tertiary)', padding: 0, lineHeight: 1 }}
+                aria-label={`Remove ${code}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '62px',
+            left: 0,
+            right: 0,
+            zIndex: 30,
+            borderRadius: '8px',
+            border: '1px solid var(--border-color, rgba(255,255,255,0.14))',
+            background: 'var(--bg-surface, #16181f)',
+            boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
+            padding: '0.5rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.4rem',
+          }}
+        >
+          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+            <input
+              style={{ ...inputStyle, padding: '0.35rem 0.55rem', fontSize: '0.8rem' }}
+              placeholder="Search country or code…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {selected.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange('')}
+                style={{ fontSize: '0.7rem', padding: '0.35rem 0.5rem', borderRadius: '6px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+              >
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              style={{ fontSize: '0.7rem', padding: '0.35rem 0.5rem', borderRadius: '6px', cursor: 'pointer' }}
+            >
+              Done
+            </button>
+          </div>
+          <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            {filtered.map((c) => {
+              const checked = selected.includes(c.code);
+              return (
+                <label
+                  key={c.code}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '4px 6px',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.8rem',
+                    background: checked ? 'rgba(99,102,241,0.14)' : 'transparent',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <input type="checkbox" checked={checked} onChange={() => toggle(c.code)} />
+                  <span style={{ flex: 1 }}>{c.name}</span>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>{c.code}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -712,8 +870,18 @@ export default function LaunchpadPage() {
             <Field label="Refund period (days)"><input type="number" style={inputStyle} value={form.refund_period_days} onChange={(e) => set('refund_period_days', Number(e.target.value))} /></Field>
             <Field label="Claim grace (days)"><input type="number" style={inputStyle} value={form.claim_grace_days} onChange={(e) => set('claim_grace_days', Number(e.target.value))} /></Field>
             <Field label="KYC tier required"><input type="number" style={inputStyle} value={form.kyc_tier_required} onChange={(e) => set('kyc_tier_required', Number(e.target.value))} /></Field>
-            <Field label="Allowed countries (CSV)"><input style={inputStyle} value={form.allowed_countries} onChange={(e) => set('allowed_countries', e.target.value)} /></Field>
-            <Field label="Blocked countries (CSV)"><input style={inputStyle} value={form.blocked_countries} onChange={(e) => set('blocked_countries', e.target.value)} /></Field>
+            <CountryMultiSelect
+              label="Allowed countries"
+              value={form.allowed_countries}
+              onChange={(val) => set('allowed_countries', val)}
+              placeholder="All countries allowed"
+            />
+            <CountryMultiSelect
+              label="Blocked countries"
+              value={form.blocked_countries}
+              onChange={(val) => set('blocked_countries', val)}
+              placeholder="No countries blocked"
+            />
             <Field label="Logo URL"><input style={inputStyle} value={form.logo_url} onChange={(e) => set('logo_url', e.target.value)} /></Field>
             <Field label="Banner URL"><input style={inputStyle} value={form.banner_url} onChange={(e) => set('banner_url', e.target.value)} /></Field>
             <Field label="Whitepaper URL"><input style={inputStyle} value={form.whitepaper_url} onChange={(e) => set('whitepaper_url', e.target.value)} /></Field>
@@ -724,13 +892,118 @@ export default function LaunchpadPage() {
           <Field label="Description">
             <textarea style={{ ...inputStyle, minHeight: '90px' }} value={form.description} onChange={(e) => set('description', e.target.value)} />
           </Field>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-            <Field label="Team (JSON)">
-              <textarea style={{ ...inputStyle, minHeight: '80px', fontFamily: 'monospace' }} value={form.team_json} onChange={(e) => set('team_json', e.target.value)} />
-            </Field>
-            <Field label="Tokenomics (JSON)">
-              <textarea style={{ ...inputStyle, minHeight: '80px', fontFamily: 'monospace' }} value={form.tokenomics_json} onChange={(e) => set('tokenomics_json', e.target.value)} />
-            </Field>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Team</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const list = parseJsonArray(form.team_json);
+                    set('team_json', JSON.stringify([...list, { name: '', role: '', bio: '' }]));
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.75rem' }}
+                >
+                  <Plus size={13} /> Add member
+                </button>
+              </div>
+              {parseJsonArray(form.team_json).map((member, idx, arr) => (
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.6fr 40px', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    style={inputStyle}
+                    placeholder="Name"
+                    value={member?.name || ''}
+                    onChange={(e) => {
+                      const next = arr.map((m, i) => (i === idx ? { ...m, name: e.target.value } : m));
+                      set('team_json', JSON.stringify(next));
+                    }}
+                  />
+                  <input
+                    style={inputStyle}
+                    placeholder="Role"
+                    value={member?.role || ''}
+                    onChange={(e) => {
+                      const next = arr.map((m, i) => (i === idx ? { ...m, role: e.target.value } : m));
+                      set('team_json', JSON.stringify(next));
+                    }}
+                  />
+                  <input
+                    style={inputStyle}
+                    placeholder="Bio"
+                    value={member?.bio || ''}
+                    onChange={(e) => {
+                      const next = arr.map((m, i) => (i === idx ? { ...m, bio: e.target.value } : m));
+                      set('team_json', JSON.stringify(next));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => set('team_json', JSON.stringify(arr.filter((_, i) => i !== idx)))}
+                    style={{ cursor: 'pointer', color: 'var(--danger-text)' }}
+                    aria-label="Remove team member"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Tokenomics</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const list = parseJsonArray(form.tokenomics_json);
+                    set('tokenomics_json', JSON.stringify([...list, { label: '', percent: '', amount: '' }]));
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.75rem' }}
+                >
+                  <Plus size={13} /> Add allocation
+                </button>
+              </div>
+              {parseJsonArray(form.tokenomics_json).map((item, idx, arr) => (
+                <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1.6fr 120px 1fr 40px', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    style={inputStyle}
+                    placeholder="Label"
+                    value={item?.label || ''}
+                    onChange={(e) => {
+                      const next = arr.map((t, i) => (i === idx ? { ...t, label: e.target.value } : t));
+                      set('tokenomics_json', JSON.stringify(next));
+                    }}
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    style={inputStyle}
+                    placeholder="Percent (%)"
+                    value={item?.percent ?? ''}
+                    onChange={(e) => {
+                      const next = arr.map((t, i) => (i === idx ? { ...t, percent: e.target.value === '' ? '' : Number(e.target.value) } : t));
+                      set('tokenomics_json', JSON.stringify(next));
+                    }}
+                  />
+                  <input
+                    style={inputStyle}
+                    placeholder="Amount"
+                    value={item?.amount ?? ''}
+                    onChange={(e) => {
+                      const next = arr.map((t, i) => (i === idx ? { ...t, amount: e.target.value } : t));
+                      set('tokenomics_json', JSON.stringify(next));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => set('tokenomics_json', JSON.stringify(arr.filter((_, i) => i !== idx)))}
+                    style={{ cursor: 'pointer', color: 'var(--danger-text)' }}
+                    aria-label="Remove tokenomics row"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
