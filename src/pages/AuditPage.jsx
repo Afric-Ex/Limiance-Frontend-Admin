@@ -4,8 +4,10 @@ import './AuditPage.css';
 import { Shimmer } from '../components/Shimmer';
 
 const TARGET_TYPES = ['All', 'admin_operator', 'kyc_submission', 'withdrawal_approval', 'SYSTEM', 'USER', 'CONFIG'];
+const ERROR_SEVERITIES = ['All', 'critical', 'error'];
 
 export default function AuditPage() {
+  const [activeTab, setActiveTab] = useState('audit'); // 'audit' | 'errors'
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState(null);
@@ -14,6 +16,13 @@ export default function AuditPage() {
 
   const [filters, setFilters] = useState({ target_type: 'All', actor: '', action: '' });
   const [liveFilters, setLiveFilters] = useState({ target_type: 'All', actor: '', action: '' });
+
+  const [errEvents, setErrEvents] = useState([]);
+  const [errLoading, setErrLoading] = useState(false);
+  const [errPage, setErrPage] = useState(1);
+  const [errTotal, setErrTotal] = useState(0);
+  const [errFilters, setErrFilters] = useState({ severity: 'All', search: '' });
+  const [liveErrFilters, setLiveErrFilters] = useState({ severity: 'All', search: '' });
   const debounceRef = useRef(null);
 
   const fetchAuditLogs = async (f, page = 1) => {
@@ -38,8 +47,45 @@ export default function AuditPage() {
   };
 
   useEffect(() => {
-    fetchAuditLogs(filters, currentPage);
-  }, [filters, currentPage]);
+    if (activeTab === 'audit') {
+      fetchAuditLogs(filters, currentPage);
+    }
+  }, [activeTab, filters, currentPage]);
+
+  const fetchSystemErrors = async (f, page = 1) => {
+    setErrLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('page', String(page));
+      params.set('limit', '20');
+      if (f.severity && f.severity !== 'All') params.set('severity', f.severity);
+      if (f.search && f.search.trim()) params.set('search', f.search.trim());
+      const res = await api(`/api/system-errors?${params.toString()}`);
+      setErrEvents(res.data || []);
+      setErrTotal(res.totalRecords || 0);
+      setErrPage(res.currentPage || 1);
+    } catch (err) {
+      console.error('Failed to load system errors', err);
+    } finally {
+      setErrLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'errors') {
+      fetchSystemErrors(errFilters, errPage);
+    }
+  }, [activeTab, errFilters, errPage]);
+
+  const handleErrFilterChange = (key, value) => {
+    const next = { ...liveErrFilters, [key]: value };
+    setLiveErrFilters(next);
+    clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setErrFilters(next);
+      setErrPage(1);
+    }, 400);
+  };
 
   const handleFilterChange = (key, value) => {
     const next = { ...liveFilters, [key]: value };
@@ -77,15 +123,138 @@ export default function AuditPage() {
     <div className="al-page">
       <div className="al-header">
         <div>
-          <h1 className="al-title">Immutable Admin Audit Log</h1>
+          <h1 className="al-title">
+            {activeTab === 'audit' ? 'Immutable Admin Audit Log' : 'System Errors & Failures'}
+          </h1>
           <p className="al-subtitle">
-            Cryptographically signed and tamper-evident audit record of every administrative action on the Limiance platform.
+            {activeTab === 'audit'
+              ? 'Cryptographically signed and tamper-evident audit record of every administrative action on the Limiance platform.'
+              : 'Real-time centralized capture of every 4xx/5xx API and system failure across services, with trace_id and request_id.'}
           </p>
         </div>
-        <div className="al-record-count">
-          {totalRecords} Total Recorded Events
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`al-pill ${activeTab === 'audit' ? 'active' : ''}`}
+            onClick={() => setActiveTab('audit')}
+          >
+            Admin Audit Log
+          </button>
+          <button
+            type="button"
+            className={`al-pill ${activeTab === 'errors' ? 'active' : ''}`}
+            onClick={() => setActiveTab('errors')}
+          >
+            System Errors &amp; Failures
+          </button>
+          <div className="al-record-count">
+            {activeTab === 'audit' ? `${totalRecords} Total Recorded Events` : `${errTotal} Recorded Failures`}
+          </div>
         </div>
       </div>
+
+      {activeTab === 'errors' ? (
+        <>
+          <div className="al-filter-bar">
+            <div className="al-filter-group">
+              <label>Severity</label>
+              <div className="al-category-pills">
+                {ERROR_SEVERITIES.map((sev) => (
+                  <button
+                    key={sev}
+                    className={`al-pill ${liveErrFilters.severity === sev ? 'active' : ''}`}
+                    onClick={() => {
+                      const next = { ...liveErrFilters, severity: sev };
+                      setLiveErrFilters(next);
+                      setErrFilters(next);
+                      setErrPage(1);
+                    }}
+                  >
+                    {sev}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="al-filter-inputs">
+              <div className="al-filter-field" style={{ flex: 1 }}>
+                <label>Search (path, user ID, trace ID, error)</label>
+                <input
+                  type="text"
+                  className="al-input"
+                  value={liveErrFilters.search}
+                  onChange={(e) => handleErrFilterChange('search', e.target.value)}
+                  placeholder="e.g. /api/v1/launchpad, trace_id, 500..."
+                />
+              </div>
+              <div className="al-filter-field" style={{ justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="al-pill"
+                  onClick={() => fetchSystemErrors(errFilters, errPage)}
+                >
+                  Refresh
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="al-event-list">
+            {errLoading ? (
+              <div className="al-empty">Loading system errors…</div>
+            ) : errEvents.length === 0 ? (
+              <div className="al-empty">No system errors recorded for the selected filters.</div>
+            ) : (
+              errEvents.map((ev) => (
+                <div key={ev.id} className="al-event-card">
+                  <div className="al-event-main" onClick={() => toggle(ev.id)}>
+                    <div className="al-event-left">
+                      <div
+                        className="al-action-dot"
+                        style={{ background: ev.severity === 'critical' ? 'var(--danger-text)' : 'var(--warning-text, #f59e0b)' }}
+                      />
+                      <div>
+                        <div
+                          className="al-event-action"
+                          style={{ color: ev.severity === 'critical' ? 'var(--danger-text)' : 'var(--warning-text, #f59e0b)' }}
+                        >
+                          [{ev.status_code}] {ev.method} {ev.path}
+                        </div>
+                        <div className="al-event-meta">
+                          <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{ev.service}</span>
+                          <span className="al-sep">·</span>
+                          <span>User: {ev.user_id || 'anonymous'}</span>
+                          <span className="al-sep">·</span>
+                          <span>{ev.latency_ms}ms</span>
+                          {ev.trace_id && (
+                            <>
+                              <span className="al-sep">·</span>
+                              <span style={{ fontFamily: 'monospace' }}>trace: {ev.trace_id.slice(0, 12)}…</span>
+                            </>
+                          )}
+                        </div>
+                        {(ev.error || ev.message) && (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                            {ev.error || ev.message}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
+                      {ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}
+                    </div>
+                  </div>
+                  {expandedId === ev.id && (
+                    <div style={{ padding: '12px 18px', borderTop: '1px solid rgba(255,255,255,0.06)', fontSize: '0.78rem', fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'var(--text-secondary)' }}>
+                      {`trace_id: ${ev.trace_id || '—'}\nrequest_id: ${ev.request_id || '—'}\nraw_body: ${ev.raw_body || '—'}`}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </>
+      ) : (
+        <>
 
       {/* Filter bar */}
       <div className="al-filter-bar">
@@ -243,6 +412,8 @@ export default function AuditPage() {
             Next
           </button>
         </div>
+      )}
+      </>
       )}
     </div>
   );
