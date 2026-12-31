@@ -5,6 +5,8 @@ import { Shimmer } from '../components/Shimmer';
 
 const TARGET_TYPES = ['All', 'admin_operator', 'kyc_submission', 'withdrawal_approval', 'SYSTEM', 'USER', 'CONFIG'];
 const ERROR_SEVERITIES = ['All', 'critical', 'error'];
+const ERROR_SERVICES = ['All', 'gateway', 'trading', 'matching-engine', 'data-manager', 'wallet', 'ums', 'notification'];
+const JAEGER_UI_URL = import.meta.env.VITE_JAEGER_URL || 'http://206.189.82.103:16686';
 
 export default function AuditPage() {
   const [activeTab, setActiveTab] = useState('audit'); // 'audit' | 'errors'
@@ -21,8 +23,8 @@ export default function AuditPage() {
   const [errLoading, setErrLoading] = useState(false);
   const [errPage, setErrPage] = useState(1);
   const [errTotal, setErrTotal] = useState(0);
-  const [errFilters, setErrFilters] = useState({ severity: 'All', search: '' });
-  const [liveErrFilters, setLiveErrFilters] = useState({ severity: 'All', search: '' });
+  const [errFilters, setErrFilters] = useState({ service: 'All', severity: 'All', search: '' });
+  const [liveErrFilters, setLiveErrFilters] = useState({ service: 'All', severity: 'All', search: '' });
   const debounceRef = useRef(null);
 
   const fetchAuditLogs = async (f, page = 1) => {
@@ -58,6 +60,7 @@ export default function AuditPage() {
       const params = new URLSearchParams();
       params.set('page', String(page));
       params.set('limit', '20');
+      if (f.service && f.service !== 'All') params.set('service', f.service);
       if (f.severity && f.severity !== 'All') params.set('severity', f.severity);
       if (f.search && f.search.trim()) params.set('search', f.search.trim());
       const res = await api(`/api/system-errors?${params.toString()}`);
@@ -157,6 +160,25 @@ export default function AuditPage() {
         <>
           <div className="al-filter-bar">
             <div className="al-filter-group">
+              <label>Service</label>
+              <div className="al-category-pills">
+                {ERROR_SERVICES.map((svc) => (
+                  <button
+                    key={svc}
+                    className={`al-pill ${liveErrFilters.service === svc ? 'active' : ''}`}
+                    onClick={() => {
+                      const next = { ...liveErrFilters, service: svc };
+                      setLiveErrFilters(next);
+                      setErrFilters(next);
+                      setErrPage(1);
+                    }}
+                  >
+                    {svc}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="al-filter-group">
               <label>Severity</label>
               <div className="al-category-pills">
                 {ERROR_SEVERITIES.map((sev) => (
@@ -245,6 +267,18 @@ export default function AuditPage() {
                   </div>
                   {expandedId === ev.id && (
                     <div style={{ padding: '12px 18px', borderTop: '1px solid rgba(255,255,255,0.06)', fontSize: '0.78rem', fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'var(--text-secondary)' }}>
+                      {ev.trace_id && (
+                        <div style={{ marginBottom: '8px' }}>
+                          <a
+                            href={`${JAEGER_UI_URL}/trace/${ev.trace_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: 'var(--accent-blue)', textDecoration: 'underline', fontFamily: 'inherit' }}
+                          >
+                            Open Trace in Jaeger ({ev.trace_id})
+                          </a>
+                        </div>
+                      )}
                       {`trace_id: ${ev.trace_id || '—'}\nrequest_id: ${ev.request_id || '—'}\nraw_body: ${ev.raw_body || '—'}`}
                     </div>
                   )}
