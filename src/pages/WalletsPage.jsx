@@ -1,16 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useConfirm } from '../context/ConfirmContext';
 import { getBlockchainNetwork } from '../utils/chain';
-import { Wallet, Search, RefreshCw, ChevronLeft, ChevronRight, ShieldAlert } from 'lucide-react';
+import { Wallet, Search, RefreshCw, ChevronLeft, ChevronRight, ShieldAlert, CheckCircle2, Layers, Download, ExternalLink } from 'lucide-react';
 import { ShimmerTableRows } from '../components/Shimmer';
 import CopyButton from '../components/CopyButton';
+import { exportToCsv, getExplorerUrl } from '../utils/adminHelpers';
 
 export default function WalletsPage() {
+  const navigate = useNavigate();
   const confirm = useConfirm();
   const [wallets, setWallets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [chainFilter, setChainFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
@@ -68,7 +73,7 @@ export default function WalletsPage() {
         title: `${label.charAt(0).toUpperCase() + label.slice(1)} Wallet`,
         message: `Are you sure you want to ${label} this custodial wallet?`,
         confirmText: `${label.charAt(0).toUpperCase() + label.slice(1)} Wallet`,
-        variant: action === 'activate' ? 'success' : 'warning',
+        variant: action === 'activate' || action === 'reactivate' ? 'success' : 'warning',
       });
       if (!ok) return;
     }
@@ -83,6 +88,58 @@ export default function WalletsPage() {
     } catch (err) {
       showToast(err.message || `Failed to ${label} wallet`, 'error');
     }
+  };
+
+  const availableChains = useMemo(() => {
+    const set = new Set();
+    wallets.forEach((w) => {
+      const net = getBlockchainNetwork(w, w.address);
+      if (net.symbol) set.add(net.symbol);
+    });
+    return ['ALL', ...Array.from(set).sort()];
+  }, [wallets]);
+
+  const filteredWallets = useMemo(() => {
+    return wallets.filter((w) => {
+      const isWalletActive = (w.status || '').toUpperCase() === 'ACTIVE' || w.is_active === true;
+      if (statusFilter === 'ACTIVE' && !isWalletActive) return false;
+      if (statusFilter === 'SUSPENDED' && isWalletActive) return false;
+      if (chainFilter !== 'ALL') {
+        const net = getBlockchainNetwork(w, w.address);
+        if (net.symbol !== chainFilter) return false;
+      }
+      return true;
+    });
+  }, [wallets, statusFilter, chainFilter]);
+
+  const kpis = useMemo(() => {
+    let active = 0;
+    let suspended = 0;
+    const chains = new Set();
+    wallets.forEach((w) => {
+      const isWalletActive = (w.status || '').toUpperCase() === 'ACTIVE' || w.is_active === true;
+      if (isWalletActive) active += 1;
+      else suspended += 1;
+      const net = getBlockchainNetwork(w, w.address);
+      if (net.symbol) chains.add(net.symbol);
+    });
+    return { active, suspended, chainCount: chains.size };
+  }, [wallets]);
+
+  const handleExport = () => {
+    if (filteredWallets.length === 0) {
+      showToast('No wallets to export', 'error');
+      return;
+    }
+    exportToCsv(
+      `limiance-wallets-p${currentPage}.csv`,
+      ['Wallet ID', 'Network', 'Symbol', 'Address', 'Tag', 'User ID', 'Status'],
+      filteredWallets.map((w) => {
+        const net = getBlockchainNetwork(w, w.address);
+        return [w.id || '', net.name, net.symbol, w.address || '', w.tag || '', w.user_id || '', w.status || (w.is_active ? 'ACTIVE' : 'SUSPENDED')];
+      })
+    );
+    showToast(`Exported ${filteredWallets.length} wallet rows`);
   };
 
   return (
@@ -109,21 +166,96 @@ export default function WalletsPage() {
       )}
 
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: '1.5rem', color: 'var(--text-primary)', fontWeight: 700 }}>Platform Custodial Wallets</h1>
           <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Inspect on-chain custodial addresses across networks, monitoring addresses, and apply administrative locks.
+            Inspect on-chain custodial addresses across networks, monitor status, and apply administrative locks.
           </p>
         </div>
-        <div style={{ color: 'var(--info-text)', fontSize: '13px', background: 'rgba(99, 102, 241, 0.12)', border: '1px solid var(--info-border)', padding: '6px 14px', borderRadius: '9999px', fontWeight: 600 }}>
-          {totalRecords.toLocaleString()} Total Wallets
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button
+            onClick={handleExport}
+            style={{
+              padding: '8px 14px',
+              borderRadius: '8px',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-medium)',
+              color: 'var(--text-primary)',
+              fontSize: '12px',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              cursor: 'pointer',
+            }}
+          >
+            <Download size={13} /> Export CSV
+          </button>
+          <button
+            onClick={() => fetchWallets(currentPage)}
+            style={{
+              padding: '8px 14px',
+              borderRadius: '8px',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-medium)',
+              color: 'var(--text-primary)',
+              fontSize: '12px',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              cursor: 'pointer',
+            }}
+          >
+            <RefreshCw size={13} className={loading ? 'spin' : ''} /> Refresh
+          </button>
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px 20px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
-        <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: '10px', flex: 1, maxWidth: '500px' }}>
+      {/* KPI Strip */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px', marginBottom: '16px' }}>
+        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', display: 'flex', justifyContent: 'space-between' }}>
+            <span>Total Wallets</span>
+            <Wallet size={14} style={{ color: 'var(--info-text)' }} />
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
+            {totalRecords.toLocaleString()}
+          </div>
+        </div>
+        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', display: 'flex', justifyContent: 'space-between' }}>
+            <span>Active (Page)</span>
+            <CheckCircle2 size={14} style={{ color: 'var(--success-text)' }} />
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--success-text)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
+            {kpis.active}
+          </div>
+        </div>
+        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', display: 'flex', justifyContent: 'space-between' }}>
+            <span>Suspended / Locked (Page)</span>
+            <ShieldAlert size={14} style={{ color: 'var(--danger-text)' }} />
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: kpis.suspended > 0 ? 'var(--danger-text)' : 'var(--text-primary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
+            {kpis.suspended}
+          </div>
+        </div>
+        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', display: 'flex', justifyContent: 'space-between' }}>
+            <span>Networks on Page</span>
+            <Layers size={14} style={{ color: 'var(--info-text)' }} />
+          </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
+            {kpis.chainCount}
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Filter Bar */}
+      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '14px', padding: '14px 18px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+        <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: '10px', flex: '1 1 320px', maxWidth: '500px' }}>
           <div style={{ position: 'relative', flex: 1 }}>
             <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
             <input
@@ -138,8 +270,9 @@ export default function WalletsPage() {
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-medium)',
                 color: 'var(--text-primary)',
-                fontSize: '14px',
+                fontSize: '13px',
                 outline: 'none',
+                boxSizing: 'border-box',
               }}
             />
           </div>
@@ -160,23 +293,49 @@ export default function WalletsPage() {
           </button>
         </form>
 
-        <button
-          onClick={() => fetchWallets(currentPage)}
-          style={{
-            padding: '8px 16px',
-            borderRadius: '8px',
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-medium)',
-            color: 'var(--text-primary)',
-            fontSize: '13px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            cursor: 'pointer',
-          }}
-        >
-          <RefreshCw size={14} /> Refresh
-        </button>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <select
+            value={chainFilter}
+            onChange={(e) => setChainFilter(e.target.value)}
+            style={{
+              padding: '7px 10px',
+              borderRadius: '6px',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-medium)',
+              color: 'var(--text-primary)',
+              fontSize: '12px',
+              fontWeight: 600,
+            }}
+          >
+            {availableChains.map((ch) => (
+              <option key={ch} value={ch}>
+                {ch === 'ALL' ? 'All Chains' : ch}
+              </option>
+            ))}
+          </select>
+
+          <div style={{ display: 'flex', gap: '4px' }}>
+            {['ALL', 'ACTIVE', 'SUSPENDED'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '6px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  border: 'none',
+                  cursor: 'pointer',
+                  background: statusFilter === st ? 'var(--primary-solid)' : 'var(--bg-surface-2)',
+                  color: statusFilter === st ? '#fff' : 'var(--text-secondary)',
+                }}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Wallets Table */}
@@ -193,17 +352,18 @@ export default function WalletsPage() {
           </thead>
           <tbody>
             {loading ? (
-              <ShimmerTableRows rows={6} cols={5} colWidths={['35%', '50%', '35%', '25%', '20%']} />
-            ) : wallets.length === 0 ? (
+              <ShimmerTableRows rows={6} cols={5} colWidths={['25%', '35%', '20%', '10%', '15%']} />
+            ) : filteredWallets.length === 0 ? (
               <tr>
                 <td colSpan="5" style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  No custodial wallets found
+                  No custodial wallets found matching these filters
                 </td>
               </tr>
             ) : (
-              wallets.map((w) => {
+              filteredWallets.map((w) => {
                 const isWalletActive = (w.status || '').toUpperCase() === 'ACTIVE' || w.is_active === true;
                 const net = getBlockchainNetwork(w, w.address);
+                const explorerAddr = getExplorerUrl(w.chain || net.symbol, 'address', w.address);
 
                 return (
                   <tr key={w.id || Math.random()} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
@@ -224,6 +384,11 @@ export default function WalletsPage() {
                         {w.address && (
                           <CopyButton text={w.address} size={12} title="Copy Address" onCopied={() => showToast('Copied to clipboard')} />
                         )}
+                        {explorerAddr && (
+                          <a href={explorerAddr} target="_blank" rel="noreferrer" title="View on block explorer" style={{ color: 'var(--info-text)' }}>
+                            <ExternalLink size={12} />
+                          </a>
+                        )}
                       </div>
                       {w.tag && (
                         <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
@@ -233,9 +398,21 @@ export default function WalletsPage() {
                     </td>
 
                     <td style={{ padding: '14px 18px' }}>
-                      <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                        {w.user_id}
-                      </span>
+                      {w.user_id ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/users/${w.user_id}`)}
+                            style={{ background: 'none', border: 'none', padding: 0, fontFamily: 'ui-monospace, monospace', fontSize: '12px', color: 'var(--info-text)', cursor: 'pointer' }}
+                            title={`Inspect user ${w.user_id}`}
+                          >
+                            {String(w.user_id).slice(0, 12)}…
+                          </button>
+                          <CopyButton text={w.user_id} size={11} />
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                     </td>
 
                     <td style={{ padding: '14px 18px' }}>
