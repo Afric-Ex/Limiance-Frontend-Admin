@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { api } from '../api/client';
 import './AuditPage.css';
 import { Shimmer } from '../components/Shimmer';
+import CopyButton from '../components/CopyButton';
+import { exportToCsv } from '../utils/adminHelpers';
+import { Download } from 'lucide-react';
 
 const TARGET_TYPES = ['All', 'admin_operator', 'kyc_submission', 'withdrawal_approval', 'SYSTEM', 'USER', 'CONFIG'];
 const ERROR_SEVERITIES = ['All', 'critical', 'error'];
@@ -120,7 +123,40 @@ export default function AuditPage() {
     return 'var(--accent-blue)';
   };
 
+  const errKpis = useMemo(() => {
+    let critical = 0;
+    let fiveXx = 0;
+    let latencySum = 0;
+    errEvents.forEach((ev) => {
+      if (ev.severity === 'critical') critical += 1;
+      if (Number(ev.status_code) >= 500) fiveXx += 1;
+      latencySum += Number(ev.latency_ms) || 0;
+    });
+    return {
+      critical,
+      fiveXx,
+      avgLatency: errEvents.length > 0 ? Math.round(latencySum / errEvents.length) : 0,
+    };
+  }, [errEvents]);
+
+  const handleExportAudit = () => {
+    if (activeTab === 'audit') {
+      exportToCsv(
+        `limiance-audit-logs-p${currentPage}.csv`,
+        ['Event ID', 'Action', 'Actor', 'Target Type', 'Target ID', 'IP Address', 'Details', 'Created At'],
+        events.map((e) => [e.id, e.action, e.actor, e.target_type, e.target_id || '', e.ip_address || '', e.details || '', e.created_at || ''])
+      );
+    } else {
+      exportToCsv(
+        `limiance-system-errors-p${errPage}.csv`,
+        ['ID', 'Service', 'Severity', 'Status', 'Method', 'Path', 'User ID', 'Latency (ms)', 'Trace ID', 'Error', 'Created At'],
+        errEvents.map((e) => [e.id, e.service, e.severity, e.status_code, e.method, e.path, e.user_id || '', e.latency_ms || 0, e.trace_id || '', e.error || e.message || '', e.created_at || ''])
+      );
+    }
+  };
+
   const totalPages = Math.ceil(totalRecords / 20) || 1;
+  const errTotalPages = Math.ceil(errTotal / 20) || 1;
 
   return (
     <div className="al-page">
@@ -150,6 +186,14 @@ export default function AuditPage() {
           >
             System Errors &amp; Failures
           </button>
+          <button
+            type="button"
+            className="al-pill"
+            onClick={handleExportAudit}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          >
+            <Download size={12} /> Export CSV
+          </button>
           <div className="al-record-count">
             {activeTab === 'audit' ? `${totalRecords} Total Recorded Events` : `${errTotal} Recorded Failures`}
           </div>
@@ -158,6 +202,24 @@ export default function AuditPage() {
 
       {activeTab === 'errors' ? (
         <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px', marginBottom: '14px' }}>
+            <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 16px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Total Failures</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>{errTotal}</div>
+            </div>
+            <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 16px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Critical (Page)</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, color: errKpis.critical > 0 ? 'var(--danger-text)' : 'var(--text-primary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>{errKpis.critical}</div>
+            </div>
+            <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 16px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>5xx Server Errors (Page)</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, color: errKpis.fiveXx > 0 ? 'var(--warning-text)' : 'var(--text-primary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>{errKpis.fiveXx}</div>
+            </div>
+            <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 16px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Avg Error Latency</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>{errKpis.avgLatency}ms</div>
+            </div>
+          </div>
           <div className="al-filter-bar">
             <div className="al-filter-group">
               <label>Service</label>
@@ -268,7 +330,7 @@ export default function AuditPage() {
                   {expandedId === ev.id && (
                     <div style={{ padding: '12px 18px', borderTop: '1px solid rgba(255,255,255,0.06)', fontSize: '0.78rem', fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'var(--text-secondary)' }}>
                       {ev.trace_id && (
-                        <div style={{ marginBottom: '8px' }}>
+                        <div style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                           <a
                             href={`${JAEGER_UI_URL}/trace/${ev.trace_id}`}
                             target="_blank"
@@ -277,6 +339,7 @@ export default function AuditPage() {
                           >
                             Open Trace in Jaeger ({ev.trace_id})
                           </a>
+                          <CopyButton text={ev.trace_id} size={12} title="Copy Trace ID" />
                         </div>
                       )}
                       {`trace_id: ${ev.trace_id || '—'}\nrequest_id: ${ev.request_id || '—'}\nraw_body: ${ev.raw_body || '—'}`}
@@ -286,6 +349,28 @@ export default function AuditPage() {
               ))
             )}
           </div>
+
+          {errTotalPages > 1 && (
+            <div className="al-pagination">
+              <button
+                className="al-page-btn"
+                disabled={errPage <= 1}
+                onClick={() => setErrPage((p) => p - 1)}
+              >
+                Previous
+              </button>
+              <span className="al-page-status">
+                Page {errPage} of {errTotalPages}
+              </span>
+              <button
+                className="al-page-btn"
+                disabled={errPage >= errTotalPages}
+                onClick={() => setErrPage((p) => p + 1)}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <>

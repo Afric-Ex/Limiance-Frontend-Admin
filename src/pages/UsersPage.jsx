@@ -3,17 +3,18 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import {
   Search,
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   UserCheck,
+  Users,
+  ShieldAlert,
+  CheckCircle2,
+  Download,
 } from "lucide-react";
 import { ShimmerTableRows } from "../components/Shimmer";
 import CopyButton from "../components/CopyButton";
+import { exportToCsv } from "../utils/adminHelpers";
 
 export default function UsersPage() {
   const navigate = useNavigate();
@@ -71,6 +72,43 @@ export default function UsersPage() {
     return true;
   });
 
+  const userKpis = React.useMemo(() => {
+    let active = 0;
+    let frozen = 0;
+    let verified = 0;
+    (users || []).forEach((u) => {
+      if (!u) return;
+      const isFrozen = !u.trading_enabled && !u.withdrawals_enabled && !u.deposits_enabled;
+      if (isFrozen) frozen += 1;
+      else if (u.is_active) active += 1;
+      if (u.is_id_verified || u.kyc_status === "VERIFIED" || u.kyc_status === "APPROVED") verified += 1;
+    });
+    return { active, frozen, verified };
+  }, [users]);
+
+  const handleExportUsers = () => {
+    if (filteredUsers.length === 0) {
+      showToast("No users to export", "error");
+      return;
+    }
+    exportToCsv(
+      `limiance-users-p${currentPage}.csv`,
+      ["User ID", "Email", "Username", "Active", "Trading", "Withdrawals", "Deposits", "KYC Tier", "KYC Status"],
+      filteredUsers.map((u) => [
+        u.id,
+        u.email || "",
+        u.username || "",
+        u.is_active ? "YES" : "NO",
+        u.trading_enabled ? "ON" : "OFF",
+        u.withdrawals_enabled ? "ON" : "OFF",
+        u.deposits_enabled ? "ON" : "OFF",
+        u.kyc_tier || 0,
+        u.kyc_status || "UNVERIFIED",
+      ])
+    );
+    showToast(`Exported ${filteredUsers.length} user rows`);
+  };
+
   return (
     <div className="users-page" style={{ maxWidth: "1440px", margin: "0 auto" }}>
       {toast && (
@@ -101,8 +139,69 @@ export default function UsersPage() {
             Comprehensive account profiles, multi-chain custodial wallets, portfolio asset balances, trade logs, and security kill-switches.
           </p>
         </div>
-        <div style={{ color: "var(--info-text)", fontSize: "13px", background: "rgba(99, 102, 241, 0.12)", border: "1px solid var(--info-border)", padding: "6px 14px", borderRadius: "9999px", fontWeight: 600 }}>
-          {totalRecords.toLocaleString()} Registered Users
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={handleExportUsers}
+            style={{
+              padding: "7px 12px",
+              background: "var(--bg-surface)",
+              border: "1px solid var(--border-medium)",
+              borderRadius: "8px",
+              color: "var(--text-primary)",
+              fontSize: "12px",
+              fontWeight: 600,
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              cursor: "pointer",
+            }}
+          >
+            <Download size={13} /> Export CSV
+          </button>
+          <div style={{ color: "var(--info-text)", fontSize: "13px", background: "rgba(99, 102, 241, 0.12)", border: "1px solid var(--info-border)", padding: "6px 14px", borderRadius: "9999px", fontWeight: 600 }}>
+            {totalRecords.toLocaleString()} Registered Users
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "12px", marginBottom: "16px" }}>
+        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "10px", padding: "14px 16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-tertiary)", display: "flex", justifyContent: "space-between" }}>
+            <span>Total Registered</span>
+            <Users size={14} style={{ color: "var(--info-text)" }} />
+          </div>
+          <div style={{ fontSize: "20px", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px", fontFamily: "var(--font-mono)" }}>
+            {totalRecords.toLocaleString()}
+          </div>
+        </div>
+        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "10px", padding: "14px 16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-tertiary)", display: "flex", justifyContent: "space-between" }}>
+            <span>Active (Page)</span>
+            <CheckCircle2 size={14} style={{ color: "var(--success-text)" }} />
+          </div>
+          <div style={{ fontSize: "20px", fontWeight: 700, color: "var(--success-text)", marginTop: "4px", fontFamily: "var(--font-mono)" }}>
+            {userKpis.active}
+          </div>
+        </div>
+        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "10px", padding: "14px 16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-tertiary)", display: "flex", justifyContent: "space-between" }}>
+            <span>KYC Verified (Page)</span>
+            <UserCheck size={14} style={{ color: "var(--info-text)" }} />
+          </div>
+          <div style={{ fontSize: "20px", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px", fontFamily: "var(--font-mono)" }}>
+            {userKpis.verified}
+          </div>
+        </div>
+        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "10px", padding: "14px 16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-tertiary)", display: "flex", justifyContent: "space-between" }}>
+            <span>Frozen / Restricted (Page)</span>
+            <ShieldAlert size={14} style={{ color: "var(--danger-text)" }} />
+          </div>
+          <div style={{ fontSize: "20px", fontWeight: 700, color: userKpis.frozen > 0 ? "var(--danger-text)" : "var(--text-primary)", marginTop: "4px", fontFamily: "var(--font-mono)" }}>
+            {userKpis.frozen}
+          </div>
         </div>
       </div>
 
@@ -235,7 +334,44 @@ export default function UsersPage() {
                 const userIdStr = String(u.id || "");
                 const shortId = userIdStr.length > 10 ? userIdStr.substring(0, 10) + "..." : userIdStr;
 
-                return (
+                const userKpis = React.useMemo(() => {
+    let active = 0;
+    let frozen = 0;
+    let verified = 0;
+    (users || []).forEach((u) => {
+      if (!u) return;
+      const isFrozen = !u.trading_enabled && !u.withdrawals_enabled && !u.deposits_enabled;
+      if (isFrozen) frozen += 1;
+      else if (u.is_active) active += 1;
+      if (u.is_id_verified || u.kyc_status === "VERIFIED" || u.kyc_status === "APPROVED") verified += 1;
+    });
+    return { active, frozen, verified };
+  }, [users]);
+
+  const handleExportUsers = () => {
+    if (filteredUsers.length === 0) {
+      showToast("No users to export", "error");
+      return;
+    }
+    exportToCsv(
+      `limiance-users-p${currentPage}.csv`,
+      ["User ID", "Email", "Username", "Active", "Trading", "Withdrawals", "Deposits", "KYC Tier", "KYC Status"],
+      filteredUsers.map((u) => [
+        u.id,
+        u.email || "",
+        u.username || "",
+        u.is_active ? "YES" : "NO",
+        u.trading_enabled ? "ON" : "OFF",
+        u.withdrawals_enabled ? "ON" : "OFF",
+        u.deposits_enabled ? "ON" : "OFF",
+        u.kyc_tier || 0,
+        u.kyc_status || "UNVERIFIED",
+      ])
+    );
+    showToast(`Exported ${filteredUsers.length} user rows`);
+  };
+
+  return (
                   <tr
                     key={u.id}
                     onClick={() => navigate("/users/" + u.id)}
