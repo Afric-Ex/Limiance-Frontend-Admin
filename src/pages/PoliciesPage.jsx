@@ -1,20 +1,74 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../api/client';
 import AuditReasonModal from '../components/AuditReasonModal';
 import './PoliciesPage.css';
 
+const SUBSYSTEMS = [
+  {
+    id: 'withdrawals',
+    name: 'Withdrawals Gateway',
+    scope: 'Wallet Service · Outbound Broadcasts & Queue',
+    impact: 'Suspends all outbound crypto broadcasts and withdrawal queue execution; queued requests remain pending.',
+    haltedKey: 'withdrawals_halted',
+    haltLabel: 'Emergency Halt Outbound Withdrawals',
+    resumeLabel: 'Resume Outbound Withdrawals',
+    haltedBadge: 'HALTED',
+    activeBadge: 'ACTIVE',
+  },
+  {
+    id: 'deposits',
+    name: 'Deposits Ingestion',
+    scope: 'Chain Indexer · Auto-Credit Pipeline',
+    impact: 'Pauses deposit indexing and automatic balance crediting; incoming transfers hold in pending review.',
+    haltedKey: 'deposits_halted',
+    haltLabel: 'Emergency Halt Inbound Deposits',
+    resumeLabel: 'Resume Inbound Deposits',
+    haltedBadge: 'HALTED',
+    activeBadge: 'ACTIVE',
+  },
+  {
+    id: 'cancel_only',
+    name: 'Cancel-Only Order Mode',
+    scope: 'Matching Engine · Order Entry Gate',
+    impact: 'Rejects all new limit/market/conditional order placements while allowing users to cancel resting orders.',
+    haltedKey: 'cancel_only',
+    haltLabel: 'Enable Cancel-Only Order Mode',
+    resumeLabel: 'Restore Standard Order Entry',
+    haltedBadge: 'CANCEL-ONLY',
+    activeBadge: 'STANDARD',
+  },
+];
+
+const MARKETS = [
+  { id: 'spot', title: 'Spot Market', desc: 'Orderbook matching, limit/market/stop/OCO spot execution.' },
+  { id: 'margin', title: 'Margin Market', desc: 'Cross & isolated margin orders, auto-borrow, and repayments.' },
+  { id: 'futures', title: 'Futures Market', desc: 'Perpetual contracts, leverage orders, and position updates.' },
+];
+
+const EMERGENCY_AUDIT_ACTIONS = new Set([
+  'SET_KILL_SWITCH',
+  'HALT_MARKET',
+  'HALT_SYMBOL',
+  'TRADING_HALT',
+  'TRADING_RESUME',
+]);
+
 export default function PoliciesPage() {
   const [emergencyStatus, setEmergencyStatus] = useState(null);
   const [circuitBreaker, setCircuitBreaker] = useState(null);
+  const [pairs, setPairs] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
 
-  // Form for symbol halts
-  const [symbolInput, setSymbolInput] = useState('');
+  // Symbol controls
+  const [selectedPair, setSelectedPair] = useState('');
+  const [symbolSearch, setSymbolSearch] = useState('');
 
   // Modal audit state
-  const [auditAction, setAuditAction] = useState(null); // { type, targetId, halt, label }
+  const [auditAction, setAuditAction] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const showToast = (msg, type = 'success') => {
@@ -22,32 +76,64 @@ export default function PoliciesPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const fetchStatus = async () => {
-    setLoading(true);
+  const fetchStatus = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
-      const [emRes, cbRes] = await Promise.allSettled([
+      const [emRes, cbRes, pairsRes, auditRes] = await Promise.allSettled([
         api('/api/emergency/status'),
         api('/api/system/trading-status'),
+        api('/api/pairs'),
+        api('/api/audit-logs?limit=25'),
       ]);
 
       if (emRes.status === 'fulfilled') {
         setEmergencyStatus(emRes.value);
+      } else {
+        setError(emRes.reason?.message || 'Failed to load emergency status');
       }
+
       if (cbRes.status === 'fulfilled') {
-        setCircuitBreaker(cbRes.value.data || cbRes.value);
+        setCircuitBreaker(cbRes.value?.data || cbRes.value);
       }
+
+      if (pairsRes.status === 'fulfilled') {
+        const rawPairs = Array.isArray(pairsRes.value?.pairs)
+          ? pairsRes.value.pairs
+          : Array.isArray(pairsRes.value?.data)
+            ? pairsRes.value.data
+            : Array.isArray(pairsRes.value)
+              ? pairsRes.value
+              : [];
+        const normalized = rawPairs
+          .map((p) => {
+            if (p.symbol) return String(p.symbol).toUpperCase();
+            if (p.base && p.quote) return `${String(p.base).toUpperCase()}/${String(p.quote).toUpperCase()}`;
+            return '';
+          })
+          .filter(Boolean);
+        setPairs(Array.from(new Set(normalized)).sort());
+      }
+
+      if (auditRes.status === 'fulfilled') {
+        const logs = auditRes.value?.logs || auditRes.value?.data || [];
+        const filtered = Array.isArray(logs)
+          ? logs.filter((l) => EMERGENCY_AUDIT_ACTIONS.has(String(l.action || '').toUpperCase())).slice(0, 12)
+          : [];
+        setAuditLogs(filtered);
+      }
+
+      setLastSyncedAt(new Date());
     } catch (err) {
-      console.error('Failed to load emergency controls', err);
-      setError(err.message || 'Failed to fetch emergency status');
+      setError(err.message || 'Failed to fetch emergency controls');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchStatus();
-  }, []);
+    fetchStatus(false);
+  }, [fetchStatus]);
 
   const openAuditModal = (action) => {
     setAuditAction(action);
@@ -59,79 +145,67 @@ export default function PoliciesPage() {
     if (!auditAction) return;
 
     const { kind, targetType, targetId, halt, symbol, market } = auditAction;
-
     try {
       if (kind === 'circuit_breaker') {
         if (halt) {
-          await api('/api/system/trading-halt', {
-            method: 'POST',
-            body: JSON.stringify({ reason }),
-          });
+          await api('/api/system/trading-halt', { method: 'POST', body: JSON.stringify({ reason }) });
           showToast('Global Trading Circuit Breaker ACTIVATED.');
         } else {
-          await api('/api/system/trading-resume', {
-            method: 'POST',
-          });
+          await api('/api/system/trading-resume', { method: 'POST' });
           showToast('Global Trading Resumed.');
         }
       } else if (kind === 'kill_switch') {
         await api('/api/emergency/kill-switch', {
           method: 'POST',
-          body: JSON.stringify({
-            target_type: targetType,
-            target_id: targetId,
-            halt,
-            reason,
-          }),
+          body: JSON.stringify({ target_type: targetType, target_id: targetId, halt, reason }),
         });
         showToast(`Kill-switch for ${targetId} set to ${halt ? 'HALTED' : 'ACTIVE'}.`);
       } else if (kind === 'halt_market') {
         await api('/api/emergency/halt-market', {
           method: 'POST',
-          body: JSON.stringify({
-            market,
-            halt,
-            reason,
-          }),
+          body: JSON.stringify({ market, halt, reason }),
         });
         showToast(`${market.toUpperCase()} market set to ${halt ? 'HALTED' : 'RESUMED'}.`);
       } else if (kind === 'halt_symbol') {
         await api('/api/emergency/halt-symbol', {
           method: 'POST',
-          body: JSON.stringify({
-            symbol,
-            halt,
-            reason,
-          }),
+          body: JSON.stringify({ symbol, halt, reason }),
         });
         showToast(`Symbol ${symbol} set to ${halt ? 'HALTED' : 'RESUMED'}.`);
-        setSymbolInput('');
+        setSelectedPair('');
       }
-
-      fetchStatus();
+      await fetchStatus(true);
     } catch (err) {
-      console.error('Action failed', err);
       showToast(err.message || 'Action failed', 'error');
     } finally {
       setAuditAction(null);
     }
   };
 
-  const handleSymbolSubmit = (e, halt) => {
-    e.preventDefault();
-    if (!symbolInput.trim()) return;
-    openAuditModal({
-      kind: 'halt_symbol',
-      symbol: symbolInput.trim().toUpperCase(),
-      halt,
-      label: `${halt ? 'Halt' : 'Resume'} Symbol Trading for ${symbolInput.trim().toUpperCase()}`,
-    });
+  const haltedMarkets = emergencyStatus?.halted_markets || [];
+  const haltedSymbols = (emergencyStatus?.halted_symbols || []).map((s) => String(s).toUpperCase().replace('-', '/'));
+  const isMarketHalted = (m) => haltedMarkets.includes(m);
+  const isSymbolHalted = (sym) => {
+    const norm = String(sym).toUpperCase().replace('-', '/');
+    return haltedSymbols.includes(norm);
   };
 
-  const isMarketHalted = (m) => (emergencyStatus?.halted_markets || []).includes(m);
+  const activeSubHalts = SUBSYSTEMS.filter((s) => Boolean(emergencyStatus?.[s.haltedKey])).length;
+  const totalActiveIncidents =
+    (circuitBreaker?.is_halted ? 1 : 0) + activeSubHalts + haltedMarkets.length + haltedSymbols.length;
+  const exchangePosture = circuitBreaker?.is_halted
+    ? 'GLOBAL HALT'
+    : totalActiveIncidents > 0
+      ? 'DEGRADED / PARTIAL HALT'
+      : 'NORMAL OPERATIONS';
+
+  const allKnownPairs = Array.from(new Set([...pairs, ...haltedSymbols])).sort();
+  const filteredPairs = allKnownPairs.filter((p) =>
+    !symbolSearch.trim() ? true : p.includes(symbolSearch.trim().toUpperCase())
+  );
 
   if (loading && !emergencyStatus) {
-    return <div style={{ padding: '2rem', color: 'var(--text-primary)' }}>Loading emergency controls & policies...</div>;
+    return <div style={{ padding: '2rem', color: 'var(--text-primary)' }}>Loading emergency controls & circuit breakers...</div>;
   }
 
   return (
@@ -154,251 +228,341 @@ export default function PoliciesPage() {
         </div>
       )}
 
-      <h2 className="page-title">Platform Emergency Controls & Circuit Breakers</h2>
-      {error && <div className="error-banner">{error}</div>}
-
-      {/* Global Circuit Breaker Panel */}
-      <div
-        className="card"
-        style={{
-          borderLeft: `4px solid ${circuitBreaker?.is_halted ? 'var(--danger)' : 'var(--success)'}`,
-          background: circuitBreaker?.is_halted ? 'var(--danger-bg)' : 'var(--bg-surface-2)',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <h3 style={{ margin: 0, color: circuitBreaker?.is_halted ? 'var(--danger-text)' : 'var(--text-primary)', fontSize: '1.2rem' }}>
-              Global Trading Circuit Breaker
-            </h3>
-            <p style={{ margin: '6px 0 0', color: 'var(--text-tertiary)', fontSize: '0.875rem' }}>
-              {circuitBreaker?.is_halted
-                ? `HALTED by ${circuitBreaker?.halted_by || 'Risk Admin'}: "${circuitBreaker?.reason}" (${circuitBreaker?.halted_at ? new Date(circuitBreaker.halted_at).toLocaleString() : ''})`
-                : 'All matching engines, order placements, and execution flows operating normally.'}
-            </p>
-          </div>
-          <button
-            onClick={() =>
-              openAuditModal({
-                kind: 'circuit_breaker',
-                halt: !circuitBreaker?.is_halted,
-                label: circuitBreaker?.is_halted
-                  ? 'Resume Global Trading Platform-wide'
-                  : 'EMERGENCY HALT: Halt Global Trading Platform-wide',
-              })
-            }
-            style={{
-              padding: '10px 20px',
-              borderRadius: '6px',
-              fontWeight: '700',
-              border: 'none',
-              cursor: 'pointer',
-              background: circuitBreaker?.is_halted ? 'var(--success-solid)' : 'var(--danger-solid)',
-              color: '#fff',
-            }}
-          >
-            {circuitBreaker?.is_halted ? 'Resume Global Trading' : 'HALT GLOBAL TRADING'}
+      <div className="policies-header">
+        <div>
+          <h2 className="page-title">Platform Emergency Controls &amp; Circuit Breakers</h2>
+          <p className="page-subtitle">
+            Real-time Redis &amp; matching-engine kill-switches. Every state change requires an audit reason and is logged immutably.
+          </p>
+        </div>
+        <div className="header-actions">
+          {lastSyncedAt && <span className="sync-meta">Synced {lastSyncedAt.toLocaleTimeString()}</span>}
+          <button type="button" className="refresh-btn" onClick={() => fetchStatus(true)}>
+            Refresh State
           </button>
         </div>
       </div>
 
-      {/* Subsystem Kill Switches */}
-      <div className="card">
-        <h3 className="card-title">Subsystem Kill-Switches</h3>
-        <p className="card-desc">
-          Individual operational switches to isolate degraded services without taking down the entire exchange.
-        </p>
+      {error && <div className="error-banner">{error}</div>}
 
-        <div className="control-list">
-          <div className="control-item">
-            <div className="control-info">
-              <h4>Withdrawals Gateway</h4>
-              <p>When halted, wallet service suspends outbound blockchain broadcasts and withdrawals queue processing.</p>
-            </div>
-            <button
-              className={`toggle-btn ${emergencyStatus?.withdrawals_halted ? 'off' : 'on'}`}
-              onClick={() =>
-                openAuditModal({
-                  kind: 'kill_switch',
-                  targetType: 'SERVICE',
-                  targetId: 'withdrawals',
-                  halt: !emergencyStatus?.withdrawals_halted,
-                  label: emergencyStatus?.withdrawals_halted ? 'Resume Withdrawals' : 'Emergency Halt Outbound Withdrawals',
-                })
-              }
-            >
-              {emergencyStatus?.withdrawals_halted ? 'HALTED' : 'Active'}
-            </button>
+      {/* Incident Posture Summary Strip */}
+      <div className="status-strip">
+        <div className="status-kpi">
+          <span className="status-kpi-label">Exchange Posture</span>
+          <div className="status-kpi-value">
+            <span className={`status-pill ${circuitBreaker?.is_halted ? 'danger' : totalActiveIncidents > 0 ? 'warn' : 'ok'}`}>
+              {exchangePosture}
+            </span>
           </div>
+          <span className="status-kpi-sub">
+            {totalActiveIncidents === 0 ? 'Zero active circuit breakers' : `${totalActiveIncidents} active control(s) engaged`}
+          </span>
+        </div>
 
-          <div className="control-item">
-            <div className="control-info">
-              <h4>Deposits Ingestion</h4>
-              <p>When halted, deposit indexing and automatic crediting to customer accounts are held in pending queue.</p>
-            </div>
-            <button
-              className={`toggle-btn ${emergencyStatus?.deposits_halted ? 'off' : 'on'}`}
-              onClick={() =>
-                openAuditModal({
-                  kind: 'kill_switch',
-                  targetType: 'SERVICE',
-                  targetId: 'deposits',
-                  halt: !emergencyStatus?.deposits_halted,
-                  label: emergencyStatus?.deposits_halted ? 'Resume Deposits' : 'Emergency Halt Inbound Deposits',
-                })
-              }
-            >
-              {emergencyStatus?.deposits_halted ? 'HALTED' : 'Active'}
-            </button>
-          </div>
+        <div className="status-kpi">
+          <span className="status-kpi-label">Subsystems Halted</span>
+          <div className="status-kpi-value">{activeSubHalts} / {SUBSYSTEMS.length}</div>
+          <span className="status-kpi-sub">Withdrawals · Deposits · Cancel-Only</span>
+        </div>
 
-          <div className="control-item">
-            <div className="control-info">
-              <h4>Cancel-Only Order Mode</h4>
-              <p>Allows users to cancel open orders while rejecting all new taker and maker order submissions.</p>
-            </div>
-            <button
-              className={`toggle-btn ${emergencyStatus?.cancel_only ? 'off' : 'on'}`}
-              onClick={() =>
-                openAuditModal({
-                  kind: 'kill_switch',
-                  targetType: 'SERVICE',
-                  targetId: 'cancel_only',
-                  halt: !emergencyStatus?.cancel_only,
-                  label: emergencyStatus?.cancel_only ? 'Disable Cancel-Only Mode' : 'Enable Cancel-Only Order Mode',
-                })
-              }
-            >
-              {emergencyStatus?.cancel_only ? 'CANCEL-ONLY' : 'Standard'}
-            </button>
-          </div>
+        <div className="status-kpi">
+          <span className="status-kpi-label">Markets Halted</span>
+          <div className="status-kpi-value">{haltedMarkets.length} / {MARKETS.length}</div>
+          <span className="status-kpi-sub">
+            {haltedMarkets.length > 0 ? haltedMarkets.map((m) => m.toUpperCase()).join(', ') : 'Spot, Margin, Futures online'}
+          </span>
+        </div>
+
+        <div className="status-kpi">
+          <span className="status-kpi-label">Halted Trading Pairs</span>
+          <div className="status-kpi-value">{haltedSymbols.length}</div>
+          <span className="status-kpi-sub">
+            {haltedSymbols.length > 0 ? haltedSymbols.join(', ') : 'All listed pairs active'}
+          </span>
         </div>
       </div>
 
-      {/* Market Halts */}
+      {/* 1. Global Trading Circuit Breaker */}
+      <div
+        className="global-breaker-card"
+        style={{
+          borderLeft: `4px solid ${circuitBreaker?.is_halted ? 'var(--danger)' : 'var(--success)'}`,
+          background: circuitBreaker?.is_halted ? 'rgba(239, 68, 68, 0.1)' : '#14161e',
+        }}
+      >
+        <div style={{ flex: 1, minWidth: '280px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0, color: circuitBreaker?.is_halted ? 'var(--danger-text)' : '#ffffff', fontSize: '1.15rem' }}>
+              Global Trading Circuit Breaker
+            </h3>
+            <span className={`status-pill ${circuitBreaker?.is_halted ? 'danger' : 'ok'}`}>
+              {circuitBreaker?.is_halted ? 'HALTED' : 'OPERATIONAL'}
+            </span>
+          </div>
+          <p style={{ margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
+            {circuitBreaker?.is_halted
+              ? `Halted by ${circuitBreaker?.halted_by || 'Risk Admin'}: "${circuitBreaker?.reason || 'No reason recorded'}" (${circuitBreaker?.halted_at ? new Date(circuitBreaker.halted_at).toLocaleString() : '—'})`
+              : 'All Rust matching engines, gateway order entry routes, and settlement pipelines are operating normally.'}
+          </p>
+          <div className="blast-tags">
+            <span className="blast-tag">Scope: Spot + Margin + Futures</span>
+            <span className="blast-tag">Blocks: New Orders &amp; Amendments</span>
+            <span className="blast-tag">Propagates: Redis → Rust Engine (&lt;1s)</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            openAuditModal({
+              kind: 'circuit_breaker',
+              halt: !circuitBreaker?.is_halted,
+              label: circuitBreaker?.is_halted
+                ? 'Resume Global Trading Platform-wide'
+                : 'EMERGENCY HALT: Halt Global Trading Platform-wide',
+            })
+          }
+          style={{
+            padding: '11px 22px',
+            borderRadius: '6px',
+            fontWeight: '700',
+            border: 'none',
+            cursor: 'pointer',
+            background: circuitBreaker?.is_halted ? 'var(--success-solid)' : 'var(--danger-solid)',
+            color: '#fff',
+          }}
+        >
+          {circuitBreaker?.is_halted ? 'Resume Global Trading' : 'HALT GLOBAL TRADING'}
+        </button>
+      </div>
+
+      {/* 2. Subsystem Kill Switches */}
       <div className="card">
-        <h3 className="card-title">Market Halts (Segmented)</h3>
-        <p className="card-desc">Halt or resume trading in specific market compartments.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
-          {['spot', 'margin', 'futures'].map((market) => {
-            const halted = isMarketHalted(market);
+        <div className="section-header">
+          <div>
+            <h3 className="card-title">Subsystem Kill-Switches</h3>
+            <p className="card-desc">
+              Isolate degraded custody, indexer, or order-entry subsystems without halting the entire platform.
+            </p>
+          </div>
+        </div>
+        <div className="subsystem-grid">
+          {SUBSYSTEMS.map((sub) => {
+            const halted = Boolean(emergencyStatus?.[sub.haltedKey]);
             return (
-              <div
-                key={market}
-                style={{
-                  background: 'var(--bg-surface-2)',
-                  padding: '1.25rem',
-                  borderRadius: '8px',
-                  border: `1px solid ${halted ? 'var(--danger)' : 'var(--border-light)'}`,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
+              <div key={sub.id} className={`control-card ${halted ? 'halted' : ''}`}>
                 <div>
-                  <h4 style={{ margin: 0, textTransform: 'uppercase', color: 'var(--text-primary)' }}>{market} Market</h4>
-                  <span style={{ fontSize: '12px', color: halted ? 'var(--danger-text)' : 'var(--success)', fontWeight: 'bold' }}>
-                    {halted ? 'HALTED' : 'ONLINE'}
-                  </span>
+                  <div className="control-card-top">
+                    <h4>{sub.name}</h4>
+                    <span className={`status-pill ${halted ? 'danger' : 'ok'}`}>
+                      {halted ? sub.haltedBadge : sub.activeBadge}
+                    </span>
+                  </div>
+                  <p>{sub.impact}</p>
                 </div>
-                <button
-                  onClick={() =>
-                    openAuditModal({
-                      kind: 'halt_market',
-                      market,
-                      halt: !halted,
-                      label: `${halted ? 'Resume' : 'Halt'} Trading on ${market.toUpperCase()} Market`,
-                    })
-                  }
-                  style={{
-                    padding: '6px 14px',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    fontWeight: '600',
-                    border: 'none',
-                    cursor: 'pointer',
-                    background: halted ? 'var(--success-solid)' : 'var(--danger-solid)',
-                    color: '#fff',
-                  }}
-                >
-                  {halted ? 'Resume' : 'Halt'}
-                </button>
+                <div className="control-card-footer">
+                  <span>{sub.scope}</span>
+                  <button
+                    type="button"
+                    className={`toggle-btn ${halted ? 'off' : 'on'}`}
+                    onClick={() =>
+                      openAuditModal({
+                        kind: 'kill_switch',
+                        targetType: 'SERVICE',
+                        targetId: sub.id,
+                        halt: !halted,
+                        label: halted ? sub.resumeLabel : sub.haltLabel,
+                      })
+                    }
+                  >
+                    {halted ? 'Resume' : 'Halt'}
+                  </button>
+                </div>
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* Symbol Halts */}
+      {/* 3. Market Compartment Halts */}
       <div className="card">
-        <h3 className="card-title">Trading Pair / Symbol Halts</h3>
-        <p className="card-desc">Targeted circuit breaker for individual pairs during extreme volatility or oracle outages.</p>
+        <div className="section-header">
+          <div>
+            <h3 className="card-title">Segmented Market Halts</h3>
+            <p className="card-desc">Halt or resume an entire trading compartment independently.</p>
+          </div>
+        </div>
+        <div className="market-grid">
+          {MARKETS.map((m) => {
+            const halted = isMarketHalted(m.id);
+            return (
+              <div key={m.id} className={`control-card ${halted ? 'halted' : ''}`}>
+                <div>
+                  <div className="control-card-top">
+                    <h4>{m.title}</h4>
+                    <span className={`status-pill ${halted ? 'danger' : 'ok'}`}>
+                      {halted ? 'HALTED' : 'ONLINE'}
+                    </span>
+                  </div>
+                  <p>{m.desc}</p>
+                </div>
+                <div className="control-card-footer">
+                  <span>Compartment: {m.id.toUpperCase()}</span>
+                  <button
+                    type="button"
+                    className={`toggle-btn ${halted ? 'off' : 'on'}`}
+                    onClick={() =>
+                      openAuditModal({
+                        kind: 'halt_market',
+                        market: m.id,
+                        halt: !halted,
+                        label: `${halted ? 'Resume' : 'Halt'} Trading on ${m.title}`,
+                      })
+                    }
+                  >
+                    {halted ? 'Resume' : 'Halt'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
-        <form onSubmit={(e) => handleSymbolSubmit(e, true)} style={{ display: 'flex', gap: '10px', marginTop: '1rem', flexWrap: 'wrap' }}>
-          <input
-            type="text"
-            placeholder="e.g. SOL/USDT"
-            value={symbolInput}
-            onChange={(e) => setSymbolInput(e.target.value)}
-            style={{
-              padding: '10px 14px',
-              borderRadius: '6px',
-              border: '1px solid var(--border-light)',
-              background: 'var(--bg-surface-2)',
-              color: 'var(--text-primary)',
-              minWidth: '200px',
-            }}
-          />
-          <button
-            type="submit"
-            style={{ padding: '10px 18px', background: 'var(--danger-solid)', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: '600' }}
+      {/* 4. Trading Pair / Symbol Halts */}
+      <div className="card">
+        <div className="section-header">
+          <div>
+            <h3 className="card-title">Trading Pair / Symbol Circuit Breakers</h3>
+            <p className="card-desc">
+              Targeted pair-level halt for oracle anomalies, stale feeds, or abnormal spread events.
+            </p>
+          </div>
+        </div>
+
+        <div className="pair-toolbar">
+          <select
+            value={selectedPair}
+            onChange={(e) => setSelectedPair(e.target.value)}
+            aria-label="Select trading pair"
           >
-            Halt Pair
-          </button>
+            <option value="">Select pair from catalog...</option>
+            {allKnownPairs.map((sym) => (
+              <option key={sym} value={sym}>
+                {sym} {isSymbolHalted(sym) ? '(HALTED)' : '(ONLINE)'}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
-            onClick={(e) => handleSymbolSubmit(e, false)}
-            style={{ padding: '10px 18px', background: 'var(--success-solid)', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: '600' }}
+            disabled={!selectedPair}
+            onClick={() =>
+              selectedPair &&
+              openAuditModal({
+                kind: 'halt_symbol',
+                symbol: selectedPair,
+                halt: !isSymbolHalted(selectedPair),
+                label: `${isSymbolHalted(selectedPair) ? 'Resume' : 'Halt'} Trading for ${selectedPair}`,
+              })
+            }
+            style={{
+              padding: '0.65rem 1.1rem',
+              borderRadius: '6px',
+              border: 'none',
+              fontWeight: '700',
+              fontSize: '0.8rem',
+              cursor: selectedPair ? 'pointer' : 'not-allowed',
+              opacity: selectedPair ? 1 : 0.45,
+              background: selectedPair && isSymbolHalted(selectedPair) ? 'var(--success-solid)' : 'var(--danger-solid)',
+              color: '#fff',
+            }}
           >
-            Resume Pair
+            {selectedPair && isSymbolHalted(selectedPair) ? 'Resume Selected' : 'Halt Selected'}
           </button>
-        </form>
+          <input
+            type="text"
+            placeholder="Filter pairs (e.g. BTC, ETH/BTC)..."
+            value={symbolSearch}
+            onChange={(e) => setSymbolSearch(e.target.value)}
+          />
+        </div>
 
-        {emergencyStatus?.halted_symbols && emergencyStatus.halted_symbols.length > 0 && (
-          <div style={{ marginTop: '1.5rem' }}>
-            <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', color: 'var(--text-tertiary)' }}>Currently Halted Pairs:</h4>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {emergencyStatus.halted_symbols.map((sym) => (
-                <span
-                  key={sym}
-                  style={{
-                    background: 'rgba(239, 68, 68, 0.15)',
-                    color: 'var(--danger-text)',
-                    border: '1px solid var(--danger-border)',
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    fontSize: '13px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
-                >
-                  <strong>{sym}</strong>
+        {filteredPairs.length > 0 && (
+          <div className="pair-grid">
+            {filteredPairs.map((sym) => {
+              const halted = isSymbolHalted(sym);
+              return (
+                <div key={sym} className={`pair-tile ${halted ? 'halted' : ''}`}>
+                  <div>
+                    <div className="pair-tile-name">{sym}</div>
+                    <span style={{ fontSize: '0.7rem', color: halted ? '#f87171' : '#34d399', fontWeight: 600 }}>
+                      {halted ? 'HALTED' : 'ONLINE'}
+                    </span>
+                  </div>
                   <button
+                    type="button"
+                    className={`pair-tile-btn ${halted ? 'resume' : 'halt'}`}
                     onClick={() =>
                       openAuditModal({
                         kind: 'halt_symbol',
                         symbol: sym,
-                        halt: false,
-                        label: `Resume Trading for ${sym}`,
+                        halt: !halted,
+                        label: `${halted ? 'Resume' : 'Halt'} Trading for ${sym}`,
                       })
                     }
-                    style={{ background: 'none', border: 'none', color: 'var(--danger-text)', cursor: 'pointer', fontSize: '14px', padding: 0 }}
                   >
-                    ×
+                    {halted ? 'Resume' : 'Halt'}
                   </button>
-                </span>
-              ))}
-            </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 5. Recent Emergency Audit Trail */}
+      <div className="card">
+        <div className="section-header">
+          <div>
+            <h3 className="card-title">Recent Emergency Control Audit Trail</h3>
+            <p className="card-desc">Latest operator kill-switch, market halt, and pair circuit-breaker events.</p>
+          </div>
+        </div>
+        {auditLogs.length === 0 ? (
+          <div style={{ color: 'var(--text-tertiary)', fontSize: '0.85rem', padding: '0.75rem 0' }}>
+            No recent emergency control events recorded.
+          </div>
+        ) : (
+          <div className="audit-table-wrap">
+            <table className="audit-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Operator</th>
+                  <th>Action</th>
+                  <th>Target</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLogs.map((log, idx) => (
+                  <tr key={log.id || idx}>
+                    <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
+                      {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
+                    </td>
+                    <td>{log.actor || log.admin_id || 'System'}</td>
+                    <td>
+                      <span className={`status-pill ${String(log.action || '').includes('HALT') || String(log.details || '').includes('halt=true') ? 'danger' : 'ok'}`}>
+                        {log.action}
+                      </span>
+                    </td>
+                    <td style={{ fontFamily: 'monospace' }}>
+                      {log.target_type ? `${log.target_type}:${log.target_id}` : log.target_id || '—'}
+                    </td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{log.details || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
