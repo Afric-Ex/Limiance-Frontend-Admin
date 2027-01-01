@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import {
   Coins,
@@ -24,7 +25,9 @@ import { ShimmerTableRows } from '../components/Shimmer';
 import CopyButton from '../components/CopyButton';
 
 export default function TokensPage() {
+  const { user } = useAuth();
   const confirm = useConfirm();
+  const isSuperAdmin = String(user?.role || '').toLowerCase() === 'superadmin';
   const [tokens, setTokens] = useState([]);
   const [availableNetworks, setAvailableNetworks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -211,40 +214,93 @@ export default function TokensPage() {
     }
   };
 
-  const handleDeleteToken = async (token) => {
+  const handleDelistToken = async (token) => {
     const symbol = token.symbol;
     const blockchain = token.blockchain || (token.chains && token.chains[0]) || '';
     const ok = await confirm({
-      title: 'Delist Token',
-      message: `Are you sure you want to delist ${symbol} on ${blockchain || 'all chains'}? This removes it from the database and purges its Redis watcher keys.`,
+      title: `Delist ${symbol}`,
+      message: `Mark ${symbol} on ${blockchain || 'default chain'} as delisted (non-tradable)? Delisting is blocked if any users still hold a balance.`,
       confirmText: 'Delist Token',
-      variant: 'danger',
+      variant: 'warning',
     });
     if (!ok) return;
 
     try {
       const query = blockchain ? `?blockchain=${encodeURIComponent(blockchain)}` : '';
-      await api(`/api/tokens/${symbol}${query}`, { method: 'DELETE' });
-      showToast(`Token ${symbol} (${blockchain}) deleted.`);
+      await api(`/api/tokens/${symbol}${query}`, {
+        method: 'PATCH',
+        body: { is_tradable: false },
+      });
+      showToast(`${symbol} (${blockchain}) delisted. You may now request 2-step deletion.`);
       fetchTokens();
+    } catch (err) {
+      showToast(err.message || 'Failed to delist token', 'error');
+    }
+  };
+
+  const executeTwoStepDelete = async (symbol, blockchain) => {
+    if (isSuperAdmin) {
+      const step2 = await confirm({
+        title: `2-Way Superadmin Sign-Off: Delete ${symbol}`,
+        message: `Final confirmation: permanently delete delisted token ${symbol} (${blockchain || 'all'}) and purge its Redis watcher keys?`,
+        confirmText: 'Sign & Permanently Delete',
+        variant: 'danger',
+      });
+      if (!step2) return;
+    }
+
+    const params = new URLSearchParams();
+    if (blockchain) params.set('blockchain', blockchain);
+    if (isSuperAdmin) params.set('confirm', 'true');
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await api(`/api/tokens/${symbol}${qs}`, { method: 'DELETE' });
+    if (res?.pending_approval) {
+      showToast(`Deletion for ${symbol} (${blockchain}) queued in Pending Approvals — requires a 2nd distinct admin to approve.`);
+    } else {
+      showToast(`Token ${symbol} (${blockchain}) permanently deleted.`);
+    }
+    fetchTokens();
+  };
+
+  const handleDeleteToken = async (token) => {
+    const symbol = token.symbol;
+    const blockchain = token.blockchain || (token.chains && token.chains[0]) || '';
+    if (token.is_tradable !== false) {
+      showToast(`Delist ${symbol} first before requesting deletion.`, 'error');
+      return;
+    }
+    const ok = await confirm({
+      title: `Step 1: Request Deletion of ${symbol}`,
+      message: isSuperAdmin
+        ? `Initiate 2-step deletion for delisted token ${symbol} on ${blockchain || 'all chains'}?`
+        : `Submit ${symbol} (${blockchain || 'all chains'}) deletion to Pending Approvals? A 2nd distinct admin must approve.`,
+      confirmText: isSuperAdmin ? 'Continue to Step 2' : 'Submit for 2nd Admin Approval',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    try {
+      await executeTwoStepDelete(symbol, blockchain);
     } catch (err) {
       showToast(err.message || 'Failed to delete token', 'error');
     }
   };
 
   const handleDeleteChain = async (token, blockchain) => {
+    if (token.is_tradable !== false) {
+      showToast(`Delist ${token.symbol} first before removing a chain deployment.`, 'error');
+      return;
+    }
     const ok = await confirm({
-      title: 'Remove Chain Deployment',
-      message: `Remove ${token.symbol} from ${blockchain}? This deletes the on-chain record and purges its Redis watcher key.`,
-      confirmText: 'Remove Chain',
+      title: 'Step 1: Remove Chain Deployment',
+      message: `Remove ${token.symbol} from ${blockchain}?`,
+      confirmText: isSuperAdmin ? 'Continue to Step 2' : 'Submit for 2nd Admin Approval',
       variant: 'danger',
     });
     if (!ok) return;
 
     try {
-      await api(`/api/tokens/${token.symbol}?blockchain=${encodeURIComponent(blockchain)}`, { method: 'DELETE' });
-      showToast(`${token.symbol} removed from ${blockchain}.`);
-      fetchTokens();
+      await executeTwoStepDelete(token.symbol, blockchain);
     } catch (err) {
       showToast(err.message || 'Failed to remove chain deployment', 'error');
     }
@@ -749,10 +805,28 @@ export default function TokensPage() {
                           >
                             <Edit size={13} />
                           </button>
+                          {t.is_tradable !== false && (
+                            <button
+                              onClick={() => handleDelistToken(t)}
+                              style={{ padding: '6px 10px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '6px', color: 'var(--warning-text)', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}
+                              title="Delist Token (Required before deletion)"
+                            >
+                              Delist
+                            </button>
+                          )}
                           <button
                             onClick={() => handleDeleteToken(t)}
-                            style={{ padding: '6px 10px', background: 'rgba(239,68,68,0.12)', border: '1px solid var(--danger-border)', borderRadius: '6px', color: 'var(--danger-text)', cursor: 'pointer' }}
-                            title="Delist Token"
+                            disabled={t.is_tradable !== false}
+                            style={{
+                              padding: '6px 10px',
+                              background: t.is_tradable === false ? 'rgba(239,68,68,0.12)' : 'var(--bg-surface)',
+                              border: `1px solid ${t.is_tradable === false ? 'var(--danger-border)' : 'var(--border)'}`,
+                              borderRadius: '6px',
+                              color: t.is_tradable === false ? 'var(--danger-text)' : 'var(--text-muted)',
+                              cursor: t.is_tradable === false ? 'pointer' : 'not-allowed',
+                              opacity: t.is_tradable === false ? 1 : 0.5,
+                            }}
+                            title={t.is_tradable === false ? 'Delete Token (2-Step Approval)' : 'Delist token first before deleting'}
                           >
                             <Trash2 size={13} />
                           </button>
