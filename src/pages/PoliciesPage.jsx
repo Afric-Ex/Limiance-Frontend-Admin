@@ -182,9 +182,21 @@ export default function PoliciesPage() {
     }
   };
 
-  const haltedMarkets = emergencyStatus?.halted_markets || [];
+  const haltedMarkets = (emergencyStatus?.halted_markets || []).map((m) => String(m).toLowerCase());
   const haltedSymbols = (emergencyStatus?.halted_symbols || []).map((s) => String(s).toUpperCase().replace('-', '/'));
-  const isMarketHalted = (m) => haltedMarkets.includes(m);
+  const activeSwitches = Array.isArray(emergencyStatus?.active_switches) ? emergencyStatus.active_switches : [];
+  const findSwitchMeta = (targetType, targetId) => {
+    const normId = String(targetId).toLowerCase().replace('/', '-');
+    return activeSwitches.find(
+      (sw) =>
+        String(sw.target_type || '').toLowerCase() === String(targetType).toLowerCase() &&
+        String(sw.target_id || '').toLowerCase().replace('/', '-') === normId
+    );
+  };
+  const isGlobalHalted = Boolean(
+    circuitBreaker?.halted ?? circuitBreaker?.is_halted ?? emergencyStatus?.trading_halted
+  );
+  const isMarketHalted = (m) => haltedMarkets.includes(String(m).toLowerCase());
   const isSymbolHalted = (sym) => {
     const norm = String(sym).toUpperCase().replace('-', '/');
     return haltedSymbols.includes(norm);
@@ -192,8 +204,8 @@ export default function PoliciesPage() {
 
   const activeSubHalts = SUBSYSTEMS.filter((s) => Boolean(emergencyStatus?.[s.haltedKey])).length;
   const totalActiveIncidents =
-    (circuitBreaker?.is_halted ? 1 : 0) + activeSubHalts + haltedMarkets.length + haltedSymbols.length;
-  const exchangePosture = circuitBreaker?.is_halted
+    (isGlobalHalted ? 1 : 0) + activeSubHalts + haltedMarkets.length + haltedSymbols.length;
+  const exchangePosture = isGlobalHalted
     ? 'GLOBAL HALT'
     : totalActiveIncidents > 0
       ? 'DEGRADED / PARTIAL HALT'
@@ -250,7 +262,7 @@ export default function PoliciesPage() {
         <div className="status-kpi">
           <span className="status-kpi-label">Exchange Posture</span>
           <div className="status-kpi-value">
-            <span className={`status-pill ${circuitBreaker?.is_halted ? 'danger' : totalActiveIncidents > 0 ? 'warn' : 'ok'}`}>
+            <span className={`status-pill ${isGlobalHalted ? 'danger' : totalActiveIncidents > 0 ? 'warn' : 'ok'}`}>
               {exchangePosture}
             </span>
           </div>
@@ -286,21 +298,21 @@ export default function PoliciesPage() {
       <div
         className="global-breaker-card"
         style={{
-          borderLeft: `4px solid ${circuitBreaker?.is_halted ? 'var(--danger)' : 'var(--success)'}`,
-          background: circuitBreaker?.is_halted ? 'rgba(239, 68, 68, 0.1)' : '#14161e',
+          borderLeft: `4px solid ${isGlobalHalted ? 'var(--danger)' : 'var(--success)'}`,
+          background: isGlobalHalted ? 'rgba(239, 68, 68, 0.1)' : '#14161e',
         }}
       >
         <div style={{ flex: 1, minWidth: '280px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h3 style={{ margin: 0, color: circuitBreaker?.is_halted ? 'var(--danger-text)' : '#ffffff', fontSize: '1.15rem' }}>
+            <h3 style={{ margin: 0, color: isGlobalHalted ? 'var(--danger-text)' : '#ffffff', fontSize: '1.15rem' }}>
               Global Trading Circuit Breaker
             </h3>
-            <span className={`status-pill ${circuitBreaker?.is_halted ? 'danger' : 'ok'}`}>
-              {circuitBreaker?.is_halted ? 'HALTED' : 'OPERATIONAL'}
+            <span className={`status-pill ${isGlobalHalted ? 'danger' : 'ok'}`}>
+              {isGlobalHalted ? 'HALTED (TRUE)' : 'OPERATIONAL (FALSE)'}
             </span>
           </div>
           <p style={{ margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
-            {circuitBreaker?.is_halted
+            {isGlobalHalted
               ? `Halted by ${circuitBreaker?.halted_by || 'Risk Admin'}: "${circuitBreaker?.reason || 'No reason recorded'}" (${circuitBreaker?.halted_at ? new Date(circuitBreaker.halted_at).toLocaleString() : '—'})`
               : 'All Rust matching engines, gateway order entry routes, and settlement pipelines are operating normally.'}
           </p>
@@ -315,8 +327,8 @@ export default function PoliciesPage() {
           onClick={() =>
             openAuditModal({
               kind: 'circuit_breaker',
-              halt: !circuitBreaker?.is_halted,
-              label: circuitBreaker?.is_halted
+              halt: !isGlobalHalted,
+              label: isGlobalHalted
                 ? 'Resume Global Trading Platform-wide'
                 : 'EMERGENCY HALT: Halt Global Trading Platform-wide',
             })
@@ -327,11 +339,11 @@ export default function PoliciesPage() {
             fontWeight: '700',
             border: 'none',
             cursor: 'pointer',
-            background: circuitBreaker?.is_halted ? 'var(--success-solid)' : 'var(--danger-solid)',
+            background: isGlobalHalted ? 'var(--success-solid)' : 'var(--danger-solid)',
             color: '#fff',
           }}
         >
-          {circuitBreaker?.is_halted ? 'Resume Global Trading' : 'HALT GLOBAL TRADING'}
+          {isGlobalHalted ? 'GLOBAL HALT: ON — RESUME TRADING' : 'GLOBAL HALT: OFF — HALT TRADING'}
         </button>
       </div>
 
@@ -348,16 +360,22 @@ export default function PoliciesPage() {
         <div className="subsystem-grid">
           {SUBSYSTEMS.map((sub) => {
             const halted = Boolean(emergencyStatus?.[sub.haltedKey]);
+            const meta = halted ? findSwitchMeta('SERVICE', sub.id) : null;
             return (
               <div key={sub.id} className={`control-card ${halted ? 'halted' : ''}`}>
                 <div>
                   <div className="control-card-top">
                     <h4>{sub.name}</h4>
                     <span className={`status-pill ${halted ? 'danger' : 'ok'}`}>
-                      {halted ? sub.haltedBadge : sub.activeBadge}
+                      {halted ? `${sub.haltedBadge} (TRUE)` : `${sub.activeBadge} (FALSE)`}
                     </span>
                   </div>
                   <p>{sub.impact}</p>
+                  {meta?.reason && (
+                    <p style={{ marginTop: '0.5rem', color: '#fca5a5', fontSize: '0.75rem' }}>
+                      Halted by {meta.halted_by || 'Admin'}: &ldquo;{meta.reason}&rdquo;
+                    </p>
+                  )}
                 </div>
                 <div className="control-card-footer">
                   <span>{sub.scope}</span>
@@ -374,7 +392,7 @@ export default function PoliciesPage() {
                       })
                     }
                   >
-                    {halted ? 'Resume' : 'Halt'}
+                    {halted ? 'ON · Resume' : 'OFF · Halt'}
                   </button>
                 </div>
               </div>
@@ -394,16 +412,22 @@ export default function PoliciesPage() {
         <div className="market-grid">
           {MARKETS.map((m) => {
             const halted = isMarketHalted(m.id);
+            const meta = halted ? findSwitchMeta('MARKET', m.id) : null;
             return (
               <div key={m.id} className={`control-card ${halted ? 'halted' : ''}`}>
                 <div>
                   <div className="control-card-top">
                     <h4>{m.title}</h4>
                     <span className={`status-pill ${halted ? 'danger' : 'ok'}`}>
-                      {halted ? 'HALTED' : 'ONLINE'}
+                      {halted ? 'HALTED (TRUE)' : 'ONLINE (FALSE)'}
                     </span>
                   </div>
                   <p>{m.desc}</p>
+                  {meta?.reason && (
+                    <p style={{ marginTop: '0.5rem', color: '#fca5a5', fontSize: '0.75rem' }}>
+                      Halted by {meta.halted_by || 'Admin'}: &ldquo;{meta.reason}&rdquo;
+                    </p>
+                  )}
                 </div>
                 <div className="control-card-footer">
                   <span>Compartment: {m.id.toUpperCase()}</span>
@@ -419,7 +443,7 @@ export default function PoliciesPage() {
                       })
                     }
                   >
-                    {halted ? 'Resume' : 'Halt'}
+                    {halted ? 'ON · Resume' : 'OFF · Halt'}
                   </button>
                 </div>
               </div>
