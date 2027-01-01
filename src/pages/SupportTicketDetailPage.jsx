@@ -80,8 +80,8 @@ export default function SupportTicketDetailPage() {
     }
   }, []);
 
-  const fetchThread = useCallback(async () => {
-    setThreadLoading(true);
+  const fetchThread = useCallback(async (silent = false) => {
+    if (!silent) setThreadLoading(true);
     try {
       const res = await api('/api/support/tickets/' + id);
       const ticketObj = res.ticket || res;
@@ -89,18 +89,23 @@ export default function SupportTicketDetailPage() {
       setMessages(res.messages || []);
 
       const matchId = ticketObj?.order_match_id || searchParams.get('matchId');
-      if (matchId) {
+      if (matchId && !silent) {
         await fetchP2PDisputeDetails(matchId);
       }
     } catch (err) {
-      showToast(err.message || 'Failed to load message thread', 'error');
+      if (!silent) showToast(err.message || 'Failed to load message thread', 'error');
     } finally {
-      setThreadLoading(false);
+      if (!silent) setThreadLoading(false);
     }
   }, [id, searchParams, fetchP2PDisputeDetails]);
 
   useEffect(() => {
-    if (id) fetchThread();
+    if (!id) return undefined;
+    fetchThread(false);
+    const timer = setInterval(() => {
+      fetchThread(true);
+    }, 10000);
+    return () => clearInterval(timer);
   }, [id, fetchThread]);
 
   const handleSendReply = async (e) => {
