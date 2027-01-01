@@ -1,17 +1,132 @@
-/* PoliciesPage.css - Dark Fintech Design */
+/* PoliciesPage.css - CEX Emergency Controls & Circuit Breakers Console */
 
 .policies-page {
-  max-width: 1000px;
+  max-width: 1200px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.policies-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
 }
 
 .page-title {
-  margin-top: 0;
-  margin-bottom: 2rem;
+  margin: 0;
   font-size: 1.5rem;
   font-weight: 700;
   color: #ffffff;
   letter-spacing: -0.01em;
+}
+
+.page-subtitle {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sync-meta {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.refresh-btn {
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #181a22;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.refresh-btn:hover {
+  background: #222634;
+}
+
+/* Top KPI / Status Strip */
+.status-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+}
+
+.status-kpi {
+  background: #14161e;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.status-kpi-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.status-kpi-value {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.status-kpi-sub {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.status-pill.ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.status-pill.warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.status-pill.danger {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
 .error-banner {
@@ -20,156 +135,255 @@
   color: #fca5a5;
   padding: 1rem 1.25rem;
   border-radius: var(--radius-md);
-  margin-bottom: 1.5rem;
   font-size: 0.875rem;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 .card-desc {
   color: var(--text-secondary);
-  margin-bottom: 1.5rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
+  margin: 0.35rem 0 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
 }
 
-.control-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.control-item {
+/* Global Circuit Breaker */
+.global-breaker-card {
+  padding: 1.35rem 1.5rem;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 1.25rem 1.5rem;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.blast-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.blast-tag {
+  font-size: 0.72rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+/* Subsystem & Market Grids */
+.subsystem-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 1rem;
+}
+
+.control-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 1.35rem;
   background: #181a22;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: var(--radius-md);
-  transition: all 0.15s ease;
 }
 
-.control-item:hover {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: #1d202a;
+.control-card.halted {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.06);
 }
 
-.control-info h4 {
-  margin: 0 0 0.35rem 0;
+.control-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.control-card h4 {
+  margin: 0 0 0.35rem;
   font-size: 0.95rem;
   font-weight: 600;
   color: #ffffff;
 }
 
-.control-info p {
+.control-card p {
   margin: 0;
-  font-size: 0.825rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.control-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.74rem;
+  color: var(--text-tertiary);
 }
 
 .toggle-btn {
-  padding: 0.55rem 1.25rem;
-  border-radius: 9999px;
+  padding: 0.5rem 1.05rem;
+  border-radius: 6px;
   font-weight: 700;
-  font-size: 0.775rem;
+  font-size: 0.75rem;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.2s ease;
-  min-width: 110px;
+  transition: all 0.15s ease;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
 }
 
 .toggle-btn.on {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border-color: rgba(16, 185, 129, 0.3);
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.15);
+  background-color: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .toggle-btn.on:hover {
-  background-color: rgba(16, 185, 129, 0.25);
+  background-color: rgba(239, 68, 68, 0.28);
 }
 
 .toggle-btn.off {
-  background-color: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.3);
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.15);
+  background-color: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
 }
 
 .toggle-btn.off:hover {
-  background-color: rgba(239, 68, 68, 0.25);
+  background-color: rgba(16, 185, 129, 0.28);
 }
 
-.pair-form {
-  display: flex;
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
-  align-items: center;
 }
 
-.pair-form input,
-.pair-form select {
-  padding: 0.75rem 1rem;
+/* Symbol Matrix & Controls */
+.pair-toolbar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pair-toolbar select,
+.pair-toolbar input {
+  padding: 0.65rem 0.9rem;
   background: #181a22;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: var(--radius-md);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   color: #ffffff;
   outline: none;
-  transition: all 0.2s ease;
+  min-width: 210px;
 }
 
-.pair-form input:focus,
-.pair-form select:focus {
+.pair-toolbar select:focus,
+.pair-toolbar input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(77, 119, 240, 0.2);
 }
 
-.pair-form button {
-  background: linear-gradient(135deg, var(--color-accent-solid) 0%, var(--color-accent-solid-hover) 100%);
-  color: white;
+.pair-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.pair-tile {
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: #181a22;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pair-tile.halted {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.pair-tile-name {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.pair-tile-btn {
+  padding: 0.3rem 0.65rem;
+  border-radius: 5px;
   border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: var(--radius-md);
-  font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.7rem;
+  font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
-  box-shadow: 0 2px 10px rgba(77, 119, 240, 0.3);
+  text-transform: uppercase;
 }
 
-.pair-form button:hover {
-  background: linear-gradient(135deg, #5982f8 0%, #466fe4 100%);
-  box-shadow: 0 4px 16px rgba(77, 119, 240, 0.4);
+.pair-tile-btn.halt {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
 }
 
-/* Light Mode Overrides for PoliciesPage */
-[data-theme="light"] .page-title {
-  color: #0f172a;
+.pair-tile-btn.resume {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
 }
 
-[data-theme="light"] .control-item {
-  background: #F9FAFB;
-  border-color: #E5E7EB;
-  box-shadow: var(--shadow-sm);
+/* Emergency Audit Table */
+.audit-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: var(--radius-md);
 }
 
-[data-theme="light"] .control-item:hover {
-  background: #F0F4F8;
-  border-color: #BFDBFE;
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
 }
 
-[data-theme="light"] .control-info h4 {
-  color: #0f172a;
+.audit-table th,
+.audit-table td {
+  text-align: left;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-[data-theme="light"] .control-info p {
-  color: #64748b;
+.audit-table th {
+  color: var(--text-tertiary);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  background: #14161e;
 }
 
-[data-theme="light"] .pair-form input,
-[data-theme="light"] .pair-form select {
-  background: #FFFFFF;
-  border-color: var(--color-border-control);
-  color: #0F172A;
+.audit-table td {
+  color: var(--text-primary);
 }
