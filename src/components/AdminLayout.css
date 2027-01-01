@@ -313,7 +313,6 @@
   padding: 1.75rem 2rem;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  transform: translateZ(0);
 }
 
 /* Common UI Cards & Tables */
