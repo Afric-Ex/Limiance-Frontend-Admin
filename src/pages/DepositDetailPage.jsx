@@ -168,7 +168,7 @@ export default function DepositDetailPage() {
                         </strong>
                       </div>
                       <div className="dq-info-row">
-                        <span>Network / Gas Fee</span>
+                        <span>Platform Deposit Fee</span>
                         <strong>
                           {detail.fee || '0'} {detail.asset}
                         </strong>
@@ -203,13 +203,13 @@ export default function DepositDetailPage() {
                           {detail.created_at ? new Date(detail.created_at).toLocaleString() : '—'}
                         </strong>
                       </div>
-                      {detail.completed_at && (
+                      {detail.completed_at && new Date(detail.completed_at).getFullYear() > 1970 && (
                         <div className="dq-info-row">
                           <span>Completed At</span>
                           <strong style={{ fontSize: '12px' }}>{new Date(detail.completed_at).toLocaleString()}</strong>
                         </div>
                       )}
-                      {detail.failed_at && (
+                      {detail.failed_at && new Date(detail.failed_at).getFullYear() > 1970 && (
                         <div className="dq-info-row">
                           <span>Failed At</span>
                           <strong style={{ fontSize: '12px', color: 'var(--danger-text)' }}>
