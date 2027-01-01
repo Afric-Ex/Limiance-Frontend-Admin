@@ -6,6 +6,7 @@ import { wagmiConfig, queryClient } from './lib/web3';
 import { AuthProvider } from './context/AuthContext';
 import { ConfirmProvider } from './context/ConfirmContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { ToastProvider } from './context/ToastContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminLayout from './components/AdminLayout';
 import LoginPage from './pages/LoginPage';
@@ -51,8 +52,9 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <AuthProvider>
-            <ConfirmProvider>
-              <Router>
+            <ToastProvider>
+              <ConfirmProvider>
+                <Router>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route
@@ -379,6 +381,7 @@ function App() {
           </Routes>
         </Router>
       </ConfirmProvider>
+      </ToastProvider>
     </AuthProvider>
     </ThemeProvider>
       </QueryClientProvider>
